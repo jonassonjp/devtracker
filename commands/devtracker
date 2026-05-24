@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# devtracker — central hub: help + aliases para todos os comandos
+
+BOLD="\e[1m"
+DIM="\e[2m"
+CYAN="\e[36m"
+YELLOW="\e[33m"
+GREEN="\e[32m"
+RESET="\e[0m"
+
+show_help() {
+  echo ""
+  echo -e "${BOLD}⬡  DevTracker${RESET}"
+  echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  echo ""
+  echo -e "${BOLD}FLUXO PRINCIPAL${RESET}"
+  echo -e "  ${GREEN}devtracker dev <apelido>${RESET}"
+  echo -e "  ${DIM}  Inicia sessão + abre Claude Code + encerra ao sair${RESET}"
+  echo ""
+  echo -e "${BOLD}COMANDOS${RESET}"
+  echo -e "  ${CYAN}devtracker new    <apelido>${RESET}   Cadastra novo projeto"
+  echo -e "  ${CYAN}devtracker start  <apelido>${RESET}   Inicia sessão de trabalho"
+  echo -e "  ${CYAN}devtracker end    [apelido]${RESET}   Encerra sessão (+ backup + resumo IA)"
+  echo -e "  ${CYAN}devtracker server${RESET}             Liga servidor — modo teste"
+  echo -e "  ${CYAN}devtracker stop  ${RESET}             Desliga servidor — volta modo código"
+  echo -e "  ${CYAN}devtracker list  ${RESET}             Lista projetos cadastrados"
+  echo -e "  ${CYAN}devtracker reset  [apelido]${RESET}   Apaga dados (cuidado!)"
+  echo -e "  ${CYAN}devtracker web   ${RESET}             Abre dashboard no browser"
+  echo ""
+  echo -e "${BOLD}OPÇÕES${RESET}"
+  echo -e "  ${YELLOW}devtracker help${RESET}              Mostra esta ajuda"
+  echo -e "  ${YELLOW}<comando> --help${RESET}             Ajuda detalhada de cada comando"
+  echo ""
+  echo -e "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  echo -e "${DIM}  Exemplo rápido:${RESET}"
+  echo -e "  ${DIM}  devtracker dev meu-projeto${RESET}"
+  echo ""
+}
+
+CMD="${1:-help}"
+
+case "$CMD" in
+  help|--help|-h|"")
+    show_help
+    ;;
+  dev)
+    exec claude-dev "${@:2}"
+    ;;
+  new|new-project)
+    exec new-project "${@:2}"
+    ;;
+  start|start-session)
+    exec start-session "${@:2}"
+    ;;
+  end|end-session)
+    exec end-session "${@:2}"
+    ;;
+  server|run-server)
+    exec run-server "${@:2}"
+    ;;
+  stop|stop-server)
+    exec stop-server "${@:2}"
+    ;;
+  list|projects)
+    exec projects "${@:2}"
+    ;;
+  reset|reset-data)
+    exec reset-data "${@:2}"
+    ;;
+  web)
+    URL="http://localhost:7000"
+    echo "⬡  Abrindo $URL ..."
+    xdg-open "$URL" 2>/dev/null || open "$URL" 2>/dev/null || echo "Acesse: $URL"
+    ;;
+  *)
+    echo -e "❌  Comando desconhecido: $1"
+    show_help
+    exit 1
+    ;;
+esac
