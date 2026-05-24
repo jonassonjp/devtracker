@@ -6,6 +6,7 @@
 - Git configurado
 - `~/.local/bin` no seu `PATH`
 - PyCharm com o comando `charm` disponível (JetBrains Toolbox)
+- Claude Code instalado (`npm install -g @anthropic-ai/claude-code`) — necessário para `devtracker dev`
 
 ## Passo a passo
 
@@ -25,9 +26,9 @@ cd ~/workspace/devtracker
 O script realiza automaticamente:
 
 - Cria um virtualenv em `.venv/`
-- Instala o Django
+- Instala Django, anthropic e python-dotenv
 - Cria o banco de dados SQLite (`db.sqlite3`)
-- Instala os cinco comandos globais em `~/.local/bin/`
+- Instala todos os comandos globais em `~/.local/bin/`, incluindo o hub `devtracker`
 
 ### 3. Adicione `~/.local/bin` ao PATH (se ainda não estiver)
 
@@ -57,22 +58,41 @@ Recarregue:
 source ~/.bashrc
 ```
 
+### 5. Configure a chave da API Anthropic (opcional)
+
+Necessário para geração de resumos automáticos ao encerrar sessões.
+
+Edite o arquivo `.env` na raiz do projeto:
+
+```bash
+# ~/workspace/devtracker/.env
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
 ## Verificação
+
+Confirme que tudo está funcionando:
+
+```bash
+devtracker help
+```
+
+Deve exibir a lista de comandos disponíveis.
 
 Cadastre um projeto de teste:
 
 ```bash
-new-project --name "Meu Projeto Teste" --nickname teste --dir /tmp
+devtracker new --name "Meu Projeto Teste" --nickname teste --dir /tmp
 ```
 
 Se retornar `✅ Projeto criado`, a instalação está funcionando.
 
-> Os comandos de terminal gravam diretamente no banco de dados — **não é necessário ter o servidor rodando** para usar `new-project`, `start-session`, `end-session` ou `reset-data`. O servidor (`run-server`) é usado apenas para visualizar o dashboard.
+> Os comandos de terminal gravam diretamente no banco de dados — **não é necessário ter o servidor rodando** para usar `devtracker new`, `devtracker start`, `devtracker end` ou `devtracker reset`. O servidor (`devtracker server`) é usado apenas para visualizar o dashboard.
 
 ## Abrindo o dashboard
 
 ```bash
-run-server
+devtracker server
 ```
 
 Abre o Django na porta `7000` e o navegador em `http://localhost:7000` automaticamente.
@@ -82,12 +102,14 @@ Abre o Django na porta `7000` e o navegador em `http://localhost:7000` automatic
 Para remover os comandos globais:
 
 ```bash
-rm ~/.local/bin/new-project ~/.local/bin/start-session \
+rm ~/.local/bin/devtracker ~/.local/bin/claude-dev \
+   ~/.local/bin/new-project ~/.local/bin/start-session \
    ~/.local/bin/end-session ~/.local/bin/run-server \
+   ~/.local/bin/stop-server ~/.local/bin/projects \
    ~/.local/bin/reset-data
 ```
 
-Para remover o servidor e os dados:
+Para remover o repositório e os dados:
 
 ```bash
 rm -rf ~/workspace/devtracker
