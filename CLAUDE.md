@@ -20,7 +20,22 @@ POST /api/new-project/ | POST /api/start-session/ | POST /api/run-server/
 POST /api/stop-server/ | POST /api/end-session/ | GET /api/status/
 
 ## Comandos globais (em ~/.local/bin/)
-new-project | start-session | run-server | stop-server | end-session
+
+### Hub central
+devtracker          — help + aliases para todos os comandos
+
+### Fluxo principal
+devtracker dev <ap> — sessão + Claude Code + encerra ao sair (= claude-dev)
+
+### Comandos individuais
+devtracker new      — new-project
+devtracker start    — start-session
+devtracker end      — end-session
+devtracker server   — run-server
+devtracker stop     — stop-server
+devtracker list     — projects
+devtracker reset    — reset-data
+devtracker web      — abre dashboard no browser
 
 ## Backup
 end-session faz git add db.sqlite3 && git commit && git push automaticamente.
