@@ -72,7 +72,6 @@ def make_session(project, started_at=None, ended_at=None):
 
 
 class TestNewProject(TestCase):
-
     @patch("subprocess.Popen")
     def test_cria_com_todos_os_parametros(self, _):
         with patch(
@@ -182,7 +181,6 @@ class TestNewProject(TestCase):
 
 
 class TestStartSession(TestCase):
-
     @patch("subprocess.Popen")
     def test_cria_sessao_para_projeto_valido(self, _):
         make_project(nickname="myapp")
@@ -264,10 +262,7 @@ class TestStartSession(TestCase):
         with patch("sys.argv", ["start-session", "myapp"]):
             with captured_output():
                 cmd_start_session.main()
-        pycharm_calls = [
-            c for c in mock_popen.call_args_list if "watcher.py" not in str(c)
-        ]
-        self.assertEqual(len(pycharm_calls), 1)
+        self.assertEqual(len(mock_popen.call_args_list), 1)
 
     @patch("subprocess.Popen")
     def test_pycharm_nao_aberto_quando_diretorio_inexistente(self, mock_popen):
@@ -275,10 +270,7 @@ class TestStartSession(TestCase):
         with patch("sys.argv", ["start-session", "myapp"]):
             with captured_output():
                 cmd_start_session.main()
-        pycharm_calls = [
-            c for c in mock_popen.call_args_list if "watcher.py" not in str(c)
-        ]
-        self.assertEqual(len(pycharm_calls), 0)
+        self.assertEqual(len(mock_popen.call_args_list), 0)
 
 
 # ═══════════════════════════════════════════════════════════
@@ -287,7 +279,6 @@ class TestStartSession(TestCase):
 
 
 class TestEndSession(TestCase):
-
     def test_sem_sessao_ativa_exibe_info_e_sai_com_zero(self):
         with patch("sys.argv", ["end-session"]):
             with captured_output() as out:
@@ -368,7 +359,6 @@ class TestEndSession(TestCase):
 
 
 class TestResetData(TestCase):
-
     def _popular(self):
         p1 = make_project(name="Proj 1", slug="proj-1", nickname="proj1", path="/tmp")
         p2 = make_project(name="Proj 2", slug="proj-2", nickname="proj2", path="/tmp")
@@ -449,7 +439,6 @@ from commands._lib import generate_session_summary  # noqa: E402
 
 
 class TestGenerateSessionSummary(TestCase):
-
     def _make_dt(self, minutes_ago=60):
         from django.utils import timezone
 
@@ -472,7 +461,7 @@ class TestGenerateSessionSummary(TestCase):
                     "/caminho/que/nao/existe", self._make_dt(60), self._make_dt(0)
                 )
         self.assertIsNone(result)
-        self.assertIn("não encontrado", out.getvalue())
+        self.assertIn("Sem conversa ou commits", out.getvalue())
 
     def test_diretorio_sem_git_retorna_none(self):
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}):
@@ -483,7 +472,7 @@ class TestGenerateSessionSummary(TestCase):
                         "/tmp", self._make_dt(60), self._make_dt(0)
                     )
         self.assertIsNone(result)
-        self.assertIn("não é um repositório git", out.getvalue())
+        self.assertIn("Sem conversa ou commits", out.getvalue())
 
     def test_sem_commits_no_periodo_retorna_none(self):
         with patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key"}):
@@ -495,7 +484,7 @@ class TestGenerateSessionSummary(TestCase):
                         "/tmp", self._make_dt(60), self._make_dt(0)
                     )
         self.assertIsNone(result)
-        self.assertIn("Nenhum commit", out.getvalue())
+        self.assertIn("Sem conversa ou commits", out.getvalue())
 
     def test_com_commits_chama_api_e_retorna_resumo(self):
         commits = "abc1234 feat: adiciona login\ndef5678 fix: corrige bug"
@@ -530,163 +519,3 @@ class TestGenerateSessionSummary(TestCase):
 # ═══════════════════════════════════════════════════════════
 # watcher
 # ═══════════════════════════════════════════════════════════
-
-import importlib.util as _ilu
-from importlib.machinery import SourceFileLoader as _SFL
-
-_WATCHER_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "tracker",
-    "watcher.py",
-)
-
-
-def _load_watcher():
-    loader = _SFL("watcher", _WATCHER_PATH)
-    spec = _ilu.spec_from_file_location("watcher", _WATCHER_PATH, loader=loader)
-    mod = _ilu.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-class TestFileChangeHandler(TestCase):
-
-    def setUp(self):
-        self.watcher = _load_watcher()
-        self.project = make_project(nickname="myapp", path="/tmp")
-        self.session = make_session(self.project)
-
-    def _handler(self):
-        return self.watcher.FileChangeHandler(self.session.pk)
-
-    def _fake_event(self, path, is_directory=False):
-        ev = MagicMock()
-        ev.src_path = path
-        ev.is_directory = is_directory
-        return ev
-
-    def test_regista_file_change_para_arquivo_python(self):
-        self._handler().on_modified(self._fake_event("/tmp/myapp/main.py"))
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 1)
-
-    def test_metadata_contem_arquivo_e_extensao(self):
-        self._handler().on_modified(self._fake_event("/tmp/myapp/views.py"))
-        ev = Event.objects.get(event_type="file_change")
-        self.assertEqual(ev.metadata["file"], "/tmp/myapp/views.py")
-        self.assertEqual(ev.metadata["extension"], ".py")
-
-    def test_ignora_diretorios(self):
-        self._handler().on_modified(
-            self._fake_event("/tmp/myapp/subdir", is_directory=True)
-        )
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 0)
-
-    def test_ignora_extensao_pyc(self):
-        self._handler().on_modified(
-            self._fake_event("/tmp/myapp/__pycache__/views.cpython-312.pyc")
-        )
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 0)
-
-    def test_ignora_pasta_git(self):
-        self._handler().on_modified(self._fake_event("/tmp/myapp/.git/COMMIT_EDITMSG"))
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 0)
-
-    def test_ignora_pasta_venv(self):
-        self._handler().on_modified(
-            self._fake_event("/tmp/myapp/.venv/lib/python3.12/site.py")
-        )
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 0)
-
-    def test_on_created_tambem_registra(self):
-        self._handler().on_created(self._fake_event("/tmp/myapp/novo.js"))
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 1)
-
-    def test_nao_registra_quando_sessao_encerrada(self):
-        self.session.ended_at = timezone.now()
-        self.session.save()
-        with patch("os.kill"):
-            self._handler().on_modified(self._fake_event("/tmp/myapp/main.py"))
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 0)
-
-    def test_extensao_vazia_registrada_como_none(self):
-        self._handler().on_modified(self._fake_event("/tmp/myapp/Makefile"))
-        ev = Event.objects.get(event_type="file_change")
-        self.assertEqual(ev.metadata["extension"], "(none)")
-
-    def test_multiples_saves_registram_multiples_eventos(self):
-        h = self._handler()
-        h.on_modified(self._fake_event("/tmp/myapp/a.py"))
-        h.on_modified(self._fake_event("/tmp/myapp/b.py"))
-        h.on_modified(self._fake_event("/tmp/myapp/c.py"))
-        self.assertEqual(Event.objects.filter(event_type="file_change").count(), 3)
-
-
-class TestStartSessionWatcher(TestCase):
-
-    @patch("subprocess.Popen")
-    def test_watcher_iniciado_apos_criar_sessao(self, mock_popen):
-        make_project(nickname="myapp", path="/tmp")
-        with patch("sys.argv", ["start-session", "myapp"]):
-            with captured_output():
-                cmd_start_session.main()
-        watcher_calls = [c for c in mock_popen.call_args_list if "watcher.py" in str(c)]
-        self.assertEqual(len(watcher_calls), 1)
-
-    @patch("subprocess.Popen")
-    def test_watcher_recebe_session_id_correto(self, mock_popen):
-        make_project(nickname="myapp", path="/tmp")
-        with patch("sys.argv", ["start-session", "myapp"]):
-            with captured_output():
-                cmd_start_session.main()
-        session = Session.objects.get(project__nickname="myapp")
-        watcher_call = next(
-            c for c in mock_popen.call_args_list if "watcher.py" in str(c)
-        )
-        self.assertIn(str(session.pk), watcher_call[0][0])
-
-    @patch("subprocess.Popen")
-    def test_watcher_usa_cwd_quando_path_inexistente(self, mock_popen):
-        make_project(nickname="myapp", path="/caminho/que/nao/existe/xyz")
-        with patch("sys.argv", ["start-session", "myapp"]):
-            with captured_output():
-                cmd_start_session.main()
-        watcher_call = next(
-            c for c in mock_popen.call_args_list if "watcher.py" in str(c)
-        )
-        self.assertIn(os.getcwd(), watcher_call[0][0])
-
-
-class TestEndSessionWatcher(TestCase):
-
-    def test_mata_watcher_quando_pid_file_existe(self):
-        project = make_project(nickname="myapp")
-        make_session(project)
-        with open("/tmp/devtracker_watcher.pid", "w") as f:
-            f.write("99999")
-        with patch("sys.argv", ["end-session", "--no-summarize"]):
-            with patch("os.kill") as mock_kill:
-                with patch("os.remove"):
-                    with captured_output():
-                        cmd_end_session.main()
-        mock_kill.assert_called_once_with(99999, 15)  # SIGTERM = 15
-
-    def test_nao_falha_quando_pid_file_ausente(self):
-        project = make_project(nickname="myapp")
-        make_session(project)
-        if os.path.exists("/tmp/devtracker_watcher.pid"):
-            os.remove("/tmp/devtracker_watcher.pid")
-        with patch("sys.argv", ["end-session", "--no-summarize"]):
-            with captured_output():
-                cmd_end_session.main()
-        self.assertFalse(Session.objects.filter(ended_at__isnull=True).exists())
-
-    def test_nao_falha_quando_processo_inexistente(self):
-        project = make_project(nickname="myapp")
-        make_session(project)
-        with open("/tmp/devtracker_watcher.pid", "w") as f:
-            f.write("99999")
-        with patch("sys.argv", ["end-session", "--no-summarize"]):
-            with patch("os.kill", side_effect=ProcessLookupError):
-                with captured_output():
-                    cmd_end_session.main()
-        self.assertFalse(Session.objects.filter(ended_at__isnull=True).exists())

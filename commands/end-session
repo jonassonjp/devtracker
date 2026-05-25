@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 import argparse
 import os
-import signal
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,22 +11,6 @@ django_setup()
 from django.utils import timezone
 
 from tracker.models import Event, Session
-
-_WATCHER_PID_FILE = "/tmp/devtracker_watcher.pid"
-
-
-def _stop_watcher():
-    if not os.path.exists(_WATCHER_PID_FILE):
-        return
-    try:
-        with open(_WATCHER_PID_FILE) as f:
-            pid = int(f.read().strip())
-        os.kill(pid, signal.SIGTERM)
-    except (ValueError, ProcessLookupError, PermissionError):
-        pass
-    finally:
-        if os.path.exists(_WATCHER_PID_FILE):
-            os.remove(_WATCHER_PID_FILE)
 
 
 def main():
@@ -58,8 +41,6 @@ def main():
         given = args.nickname
         print(f'❌  Sessão ativa é do projeto "{active}", não "{given}"')
         sys.exit(1)
-
-    _stop_watcher()
 
     session.ended_at = timezone.now()
     if args.notes:

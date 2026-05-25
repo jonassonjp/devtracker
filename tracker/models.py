@@ -43,7 +43,8 @@ class Session(models.Model):
         ordering = ["-started_at"]
 
     def __str__(self):
-        return f"{self.project.name} — {timezone.localtime(self.started_at).strftime('%Y-%m-%d %H:%M')}"
+        dt = timezone.localtime(self.started_at).strftime("%Y-%m-%d %H:%M")
+        return f"{self.project.name} — {dt}"
 
     @property
     def is_active(self):
@@ -104,7 +105,6 @@ class Event(models.Model):
         ("session_end", "Session End"),
         ("server_start", "Server Start"),
         ("server_stop", "Server Stop"),
-        ("file_change", "File Change"),
     ]
     session = models.ForeignKey(
         Session, on_delete=models.CASCADE, related_name="events"
@@ -117,4 +117,5 @@ class Event(models.Model):
         ordering = ["timestamp"]
 
     def __str__(self):
-        return f"{self.event_type} @ {timezone.localtime(self.timestamp).strftime('%H:%M:%S')}"
+        t = timezone.localtime(self.timestamp).strftime("%H:%M:%S")
+        return f"{self.event_type} @ {t}"
