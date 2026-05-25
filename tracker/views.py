@@ -117,6 +117,9 @@ def project_edit(request, slug):
             ):
                 errors["nickname"] = f'Apelido "{nickname}" já está em uso.'
 
+        technologies_raw = request.POST.get("technologies", "")
+        technologies = [t.strip() for t in technologies_raw.split(",") if t.strip()]
+
         if not errors:
             if name != project.name:
                 project.slug = _unique_slug(name, exclude_id=project.id)
@@ -126,6 +129,7 @@ def project_edit(request, slug):
             project.language = language
             project.color = color
             project.path = path
+            project.technologies = technologies
             project.save()
             return redirect("project_detail", slug=project.slug)
 
@@ -136,10 +140,31 @@ def project_edit(request, slug):
         project.language = language
         project.color = color
         project.path = path
+        project.technologies = technologies
 
     return render(
         request, "tracker/project_edit.html", {"project": project, "errors": errors}
     )
+
+
+@csrf_exempt
+def api_save_technologies(request, slug):
+    """Salva a lista de tecnologias de um projeto via AJAX (POST JSON)."""
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "Method not allowed"}, status=405)
+    project = get_object_or_404(Project, slug=slug)
+    try:
+        data = json.loads(request.body)
+        raw = data.get("technologies", [])
+        if isinstance(raw, list):
+            techs = [str(t).strip() for t in raw if str(t).strip()]
+        else:
+            techs = [t.strip() for t in str(raw).split(",") if t.strip()]
+        project.technologies = techs
+        project.save()
+        return JsonResponse({"ok": True, "technologies": techs})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=400)
 
 
 def projects_list(request):

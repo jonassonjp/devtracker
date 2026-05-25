@@ -5,7 +5,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import django_setup, open_pycharm
+from _lib import detect_project_technologies, django_setup, open_pycharm
 
 django_setup()
 
@@ -64,6 +64,55 @@ quote-style = "double"
 indent-style = "space"
 skip-magic-trailing-comma = false
 line-ending = "auto"
+"""
+
+CLAUDE_MD_QUALITY_SECTION = """\
+
+## Qualidade de código
+
+### Ferramentas
+- **ruff** — lint + formatação automática (substitui black, isort, flake8)
+- **vulture** — detecta código morto/não utilizado
+- **pre-commit** — executa as verificações antes de cada commit
+
+### Arquivos de configuração
+- `.pre-commit-config.yaml` — hooks ativos no projeto
+- `pyproject.toml` — regras do ruff em `[tool.ruff]`
+
+### Comandos úteis
+```bash
+# Rodar todos os hooks manualmente
+pre-commit run --all-files
+
+# Rodar apenas o lint
+ruff check .
+
+# Formatar código
+ruff format .
+
+# Detectar código morto
+vulture .
+
+# Atualizar versões dos hooks
+pre-commit autoupdate
+```
+
+### Instalação (primeira vez com o venv ativo)
+```bash
+source .venv/bin/activate
+bash setup-quality.sh
+```
+"""
+
+CLAUDE_MD_TEMPLATE = """\
+# {name} — Contexto para Claude Code
+
+## O que é
+<!-- Descreva brevemente o projeto aqui -->
+
+## Stack
+{stack_line}
+{quality_section}\
 """
 
 SETUP_QUALITY_SCRIPT = """\
@@ -199,6 +248,50 @@ def check_quality_standard(directory):
 
 
 # ------------------------------------------------------------------
+# Documentação (CLAUDE.md)
+# ------------------------------------------------------------------
+
+QUALITY_SECTION_MARKER = "## Qualidade de código"
+
+
+def check_documentation(directory, project_name, technologies):
+    """Verifica CLAUDE.md: cria se ausente, atualiza se faltar seção de qualidade."""
+    claude_path = os.path.join(directory, "CLAUDE.md")
+
+    print()
+    print("⬡  Documentação")
+    print("━" * 38)
+
+    if not os.path.isfile(claude_path):
+        # Cria CLAUDE.md do zero
+        stack_line = (
+            ", ".join(technologies)
+            if technologies
+            else "<!-- ex: Python, Django, SQLite -->"
+        )
+        content = CLAUDE_MD_TEMPLATE.format(
+            name=project_name,
+            stack_line=stack_line,
+            quality_section=CLAUDE_MD_QUALITY_SECTION.lstrip("\n"),
+        )
+        with open(claude_path, "w") as f:
+            f.write(content)
+        print("  📄  CLAUDE.md criado com stack e seção de qualidade")
+
+    else:
+        # Atualiza CLAUDE.md existente se faltar a seção de qualidade
+        with open(claude_path) as f:
+            existing = f.read()
+
+        if QUALITY_SECTION_MARKER in existing:
+            print("  ✅  CLAUDE.md já possui seção de qualidade")
+        else:
+            with open(claude_path, "a") as f:
+                f.write(CLAUDE_MD_QUALITY_SECTION)
+            print("  📝  CLAUDE.md atualizado — seção de qualidade adicionada")
+
+
+# ------------------------------------------------------------------
 # Main
 # ------------------------------------------------------------------
 
@@ -296,23 +389,72 @@ def main():
 
     directory = os.path.expanduser(directory)
 
+    # ── Detecção de tecnologias ──────────────────────────────────────────────
+    technologies = []
+    if os.path.isdir(directory):
+        print()
+        try:
+            resp = input("Detectar tecnologias do projeto? [S/n]: ").strip().lower()
+        except EOFError:
+            resp = "n"
+
+        if resp in ("", "s", "sim", "y", "yes"):
+            print()
+            technologies = detect_project_technologies(directory)
+
+            if technologies:
+                print()
+                print("  ✅  Tecnologias detectadas:")
+                for t in technologies:
+                    print(f"     • {t}")
+                print()
+                try:
+                    confirm = input(
+                        "  Confirma? [Enter=sim] ou edite (separe por vírgula): "
+                    ).strip()
+                except EOFError:
+                    confirm = ""
+
+                if confirm and confirm.lower() not in ("s", "sim", "y", "yes"):
+                    # Usuário digitou algo diferente de confirmação — usar como lista
+                    custom = [t.strip() for t in confirm.split(",") if t.strip()]
+                    if custom:
+                        technologies = custom
+            else:
+                print()
+                print("  ⚠️  Não foi possível detectar tecnologias automaticamente.")
+                try:
+                    manual = input(
+                        "  Informe manualmente (vírgula) ou Enter para pular: "
+                    ).strip()
+                except EOFError:
+                    manual = ""
+                if manual:
+                    technologies = [t.strip() for t in manual.split(",") if t.strip()]
+
+    # ── Cria o projeto ───────────────────────────────────────────────────────
     project = Project.objects.create(
         name=name,
         slug=unique_slug(name),
         nickname=nickname,
         path=directory,
+        technologies=technologies,
     )
 
+    print()
     print(f"✅  Projeto criado: {project.name}")
     print(f"   Apelido:   {project.nickname}")
     print(f"   Diretório: {directory}")
+    if technologies:
+        print(f"   Tecnologias: {', '.join(technologies)}")
 
-    # Verifica e configura padrão de qualidade
+    # Verifica e configura padrão de qualidade + documentação
     if os.path.isdir(directory):
         check_quality_standard(directory)
+        check_documentation(directory, name, technologies)
     else:
         print(f"⚠️   Diretório não encontrado: {directory}")
-        print("    O padrão de qualidade não foi verificado.")
+        print("    O padrão de qualidade e documentação não foram verificados.")
 
     if not open_pycharm(directory):
         print(f"⚠️   PyCharm não encontrado. Abra manualmente: {directory}")

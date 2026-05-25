@@ -10,6 +10,7 @@ class Project(models.Model):
     path = models.CharField(max_length=500, blank=True)
     language = models.CharField(max_length=100, blank=True)
     color = models.CharField(max_length=7, default="#00d4aa")
+    technologies = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

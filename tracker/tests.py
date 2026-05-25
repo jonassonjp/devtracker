@@ -138,9 +138,11 @@ class TestNewProject(TestCase):
 
     @patch("subprocess.Popen")
     def test_modo_interativo_com_todos_os_defaults(self, _):
-        # name digitado, apelido e dir confirmados com Enter
+        # name digitado, apelido e dir confirmados com Enter; "n" pula detecção de tecnologias
         with patch("sys.argv", ["new-project"]):
-            with patch("builtins.input", side_effect=["Projeto Interativo", "", ""]):
+            with patch(
+                "builtins.input", side_effect=["Projeto Interativo", "", "", "n"]
+            ):
                 with captured_output():
                     cmd_new_project.main()
         self.assertTrue(Project.objects.filter(nickname="projeto-interativo").exists())
@@ -149,7 +151,7 @@ class TestNewProject(TestCase):
     def test_modo_interativo_com_nickname_customizado(self, _):
         with patch("sys.argv", ["new-project"]):
             with patch(
-                "builtins.input", side_effect=["Meu Projeto", "meuprojeto", "/tmp"]
+                "builtins.input", side_effect=["Meu Projeto", "meuprojeto", "/tmp", "n"]
             ):
                 with captured_output():
                     cmd_new_project.main()

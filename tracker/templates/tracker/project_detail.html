@@ -14,6 +14,29 @@
   <div class="card"><div class="card-label">Testando</div><div class="card-value" id="test-v" style="color:var(--accent3)">—</div><div class="card-sub">servidor ativo</div></div>
   <div class="card"><div class="card-label">Sessões</div><div class="card-value">{{ project.total_sessions }}</div><div class="card-sub">concluídas</div></div>
 </div>
+<div class="section" id="tech-section">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+    <div class="section-title" style="margin-bottom:0">Tecnologias</div>
+    <button onclick="toggleTechEdit()" class="btn btn-ghost" id="tech-edit-btn" style="padding:5px 14px;font-size:12px">✎ Editar</button>
+  </div>
+  <div id="tech-view">
+    {% if project.technologies %}
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      {% for tech in project.technologies %}<span class="tech-tag">{{ tech }}</span>{% endfor %}
+    </div>
+    {% else %}
+    <span style="color:var(--text3);font-size:13px">Nenhuma tecnologia cadastrada. Clique em Editar para adicionar.</span>
+    {% endif %}
+  </div>
+  <div id="tech-edit-form" style="display:none">
+    <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Separe por vírgula: Python, Django, SQLite, ...</div>
+    <textarea id="tech-input" class="form-input" rows="2" placeholder="Python, Django, SQLite, HTML/CSS, JavaScript">{{ project.technologies|join:", " }}</textarea>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button onclick="saveTechs()" class="btn btn-primary" style="padding:7px 18px;font-size:13px">Salvar</button>
+      <button onclick="toggleTechEdit()" class="btn btn-ghost" style="padding:7px 18px;font-size:13px">Cancelar</button>
+    </div>
+  </div>
+</div>
 <div class="section"><div class="section-title">Atividade — últimos 12 meses</div><div class="heatmap" id="heatmap"></div></div>
 <div class="section"><div class="section-title">Sessões</div>
   <div class="session-list">
@@ -66,5 +89,41 @@ document.querySelectorAll('.notes-toggle').forEach(a=>{
 <style>
 .notes-toggle{font-size:12px;color:var(--accent);margin-left:4px;white-space:nowrap}
 .notes-toggle:hover{text-decoration:underline}
+.tech-tag{display:inline-flex;align-items:center;padding:4px 12px;border-radius:20px;font-size:12px;font-family:var(--mono);font-weight:600;background:rgba(0,212,170,.1);color:var(--accent);border:1px solid rgba(0,212,170,.2)}
 </style>
+<script>
+function toggleTechEdit(){
+  const view=document.getElementById('tech-view');
+  const form=document.getElementById('tech-edit-form');
+  const btn=document.getElementById('tech-edit-btn');
+  const editing=form.style.display==='none';
+  view.style.display=editing?'none':'';
+  form.style.display=editing?'':'none';
+  btn.textContent=editing?'✕ Cancelar':'✎ Editar';
+}
+function getCookie(name){const v=document.cookie.match('(^|;) ?'+name+'=([^;]*)(;|$)');return v?v[2]:null;}
+async function saveTechs(){
+  const input=document.getElementById('tech-input').value;
+  const techs=input.split(',').map(t=>t.trim()).filter(t=>t);
+  const btn=document.querySelector('[onclick="saveTechs()"]');
+  btn.disabled=true;btn.textContent='Salvando...';
+  try{
+    const r=await fetch('/api/projects/{{ project.slug }}/technologies/',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},
+      body:JSON.stringify({technologies:techs})
+    });
+    const d=await r.json();
+    if(d.ok){
+      const view=document.getElementById('tech-view');
+      if(techs.length){
+        view.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px">'+techs.map(t=>`<span class="tech-tag">${t}</span>`).join('')+'</div>';
+      }else{
+        view.innerHTML='<span style="color:var(--text3);font-size:13px">Nenhuma tecnologia cadastrada. Clique em Editar para adicionar.</span>';
+      }
+      toggleTechEdit();
+    }else{alert('Erro: '+d.error);btn.disabled=false;btn.textContent='Salvar';}
+  }catch(e){alert('Erro: '+e.message);btn.disabled=false;btn.textContent='Salvar';}
+}
+</script>
 {% endblock %}

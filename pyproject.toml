@@ -9,8 +9,8 @@ ignore = []
 
 [tool.ruff.lint.per-file-ignores]
 "migrations/*" = ["N806", "E501"]
-"commands/*" = ["E402", "C901"]
-"tracker/tests.py" = ["E402"]
+"commands/*" = ["E402", "C901", "E501"]
+"tracker/tests.py" = ["E402", "E501"]
 
 [tool.ruff.lint.flake8-builtins]
 builtins-ignorelist = ["id", "all", "any", "sum", "min", "max"]

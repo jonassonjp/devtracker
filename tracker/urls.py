@@ -14,4 +14,9 @@ urlpatterns = [
     path("api/end-session/", views.api_end_session, name="api_end_session"),
     path("api/status/", views.api_status, name="api_status"),
     path("api/day/", views.api_day, name="api_day"),
+    path(
+        "api/projects/<slug:slug>/technologies/",
+        views.api_save_technologies,
+        name="api_save_technologies",
+    ),
 ]

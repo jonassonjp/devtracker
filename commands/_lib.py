@@ -193,3 +193,233 @@ def fmt_time(seconds):
     if h:
         return f"{h}h {m}m" if m else f"{h}h"
     return f"{m}m"
+
+
+# ---------------------------------------------------------------------------
+# Detecção de tecnologias
+# ---------------------------------------------------------------------------
+
+_CONFIG_FILES = [
+    "package.json",
+    "requirements.txt",
+    "Pipfile",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+    "composer.json",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "pubspec.yaml",
+    "Dockerfile",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+    "angular.json",
+    "next.config.js",
+    "next.config.ts",
+    "vite.config.js",
+    "vite.config.ts",
+    "tailwind.config.js",
+    "tailwind.config.ts",
+    "nuxt.config.js",
+    "svelte.config.js",
+    ".flutter-plugins",
+    "mix.exs",
+]
+
+
+def _heuristic_detect_techs(key_files: dict, ext_counts: dict) -> list:
+    """Detecção heurística de tecnologias baseada em arquivos de configuração."""
+    techs: set = set()
+    content_all = " ".join(key_files.values()).lower()
+
+    # Python
+    if any(
+        f in key_files for f in ("requirements.txt", "Pipfile", "setup.py", "setup.cfg")
+    ):
+        techs.add("Python")
+    if "pyproject.toml" in key_files:
+        techs.add("Python")
+    if "django" in content_all:
+        techs.add("Django")
+    if "fastapi" in content_all:
+        techs.add("FastAPI")
+    if "flask" in content_all:
+        techs.add("Flask")
+    if "sqlalchemy" in content_all:
+        techs.add("SQLAlchemy")
+    if "celery" in content_all:
+        techs.add("Celery")
+    if "sqlite" in content_all or "sqlite3" in content_all:
+        techs.add("SQLite")
+    if "postgresql" in content_all or "psycopg" in content_all:
+        techs.add("PostgreSQL")
+    if "redis" in content_all:
+        techs.add("Redis")
+
+    # JS/TS
+    if "package.json" in key_files:
+        techs.add("Node.js")
+        pkg = key_files["package.json"].lower()
+        if '"react"' in pkg:
+            techs.add("React")
+        if '"next"' in pkg:
+            techs.add("Next.js")
+        if '"vue"' in pkg:
+            techs.add("Vue.js")
+        if '"@angular' in pkg or '"angular"' in pkg:
+            techs.add("Angular")
+        if '"svelte"' in pkg:
+            techs.add("Svelte")
+        if '"typescript"' in pkg or '"ts-node"' in pkg:
+            techs.add("TypeScript")
+        if '"express"' in pkg:
+            techs.add("Express")
+        if '"tailwindcss"' in pkg:
+            techs.add("Tailwind CSS")
+        if '"vite"' in pkg:
+            techs.add("Vite")
+
+    # Outras linguagens
+    if "Cargo.toml" in key_files:
+        techs.add("Rust")
+    if "go.mod" in key_files:
+        techs.add("Go")
+    if "Gemfile" in key_files:
+        techs.add("Ruby")
+        if "rails" in content_all:
+            techs.add("Ruby on Rails")
+    if "composer.json" in key_files:
+        techs.add("PHP")
+        if "laravel" in content_all:
+            techs.add("Laravel")
+    if "pubspec.yaml" in key_files:
+        techs.add("Flutter")
+        techs.add("Dart")
+    if "pom.xml" in key_files or "build.gradle" in key_files:
+        techs.add("Java")
+    if "mix.exs" in key_files:
+        techs.add("Elixir")
+
+    # Infra
+    if any(
+        f in key_files
+        for f in ("Dockerfile", "docker-compose.yml", "docker-compose.yaml")
+    ):
+        techs.add("Docker")
+
+    # Extensões
+    ext_map = {
+        ".py": "Python",
+        ".js": "JavaScript",
+        ".ts": "TypeScript",
+        ".jsx": "React",
+        ".tsx": "React",
+        ".go": "Go",
+        ".rs": "Rust",
+        ".rb": "Ruby",
+        ".java": "Java",
+        ".kt": "Kotlin",
+        ".swift": "Swift",
+        ".dart": "Flutter",
+        ".vue": "Vue.js",
+        ".svelte": "Svelte",
+        ".php": "PHP",
+    }
+    for ext, tech in ext_map.items():
+        if ext_counts.get(ext, 0) >= 3:
+            techs.add(tech)
+
+    return sorted(techs)
+
+
+def detect_project_technologies(directory: str) -> list:
+    """Varre o diretório do projeto e detecta tecnologias usadas.
+
+    Informa ao usuário o que está fazendo em cada etapa.
+    Usa Claude (Haiku) para padronizar; cai em heurística se não houver API key.
+    """
+    print("  📂 Coletando arquivos de configuração...")
+    key_files: dict = {}
+    for fname in _CONFIG_FILES:
+        fpath = os.path.join(directory, fname)
+        if os.path.isfile(fpath):
+            try:
+                with open(fpath, errors="replace") as f:
+                    content = f.read(2000)
+                key_files[fname] = content
+                print(f"     ✓ {fname}")
+            except OSError:
+                pass
+
+    print("  🔍 Analisando extensões de arquivos...")
+    ext_counts: dict = {}
+    dirs_to_scan = [directory]
+    for sub in ("src", "app", "lib", "backend", "frontend", "api", "core", "main"):
+        p = os.path.join(directory, sub)
+        if os.path.isdir(p):
+            dirs_to_scan.append(p)
+
+    for scan_dir in dirs_to_scan:
+        try:
+            for entry in os.scandir(scan_dir):
+                if entry.is_file() and not entry.name.startswith("."):
+                    ext = os.path.splitext(entry.name)[1].lower()
+                    if ext and len(ext) <= 5:
+                        ext_counts[ext] = ext_counts.get(ext, 0) + 1
+        except (PermissionError, OSError):
+            pass
+
+    top_exts = {k: v for k, v in ext_counts.items() if v >= 2}
+
+    if not key_files and not top_exts:
+        print("  ⚠️  Nenhum arquivo encontrado para análise.")
+        return []
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        print("  ℹ️  ANTHROPIC_API_KEY não definida — usando detecção heurística.")
+        return _heuristic_detect_techs(key_files, ext_counts)
+
+    print("  🤖 Consultando Claude para identificar e padronizar tecnologias...")
+
+    parts = []
+    for fname, content in list(key_files.items())[:8]:
+        parts.append(f"[{fname}]\n{content[:800]}")
+    if top_exts:
+        exts_str = ", ".join(
+            f"{e}({c}x)" for e, c in sorted(top_exts.items(), key=lambda x: -x[1])[:15]
+        )
+        parts.append(f"[extensões de arquivo]\n{exts_str}")
+
+    context = "\n\n".join(parts)
+
+    try:
+        import anthropic
+
+        client = anthropic.Anthropic(api_key=api_key)
+        response = client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=150,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        "Com base nos arquivos de configuração abaixo, liste as tecnologias "
+                        "do projeto em formato padronizado (ex: Python, Django, React, Node.js, "
+                        "PostgreSQL, Docker). Retorne APENAS uma lista separada por vírgula, "
+                        "máximo 10 itens, do mais importante ao menos importante. Sem explicações.\n\n"
+                        + context
+                    ),
+                }
+            ],
+        )
+        raw = response.content[0].text.strip()
+        techs = [t.strip() for t in raw.split(",") if t.strip()]
+        return techs[:10]
+    except Exception as e:
+        print(f"  ⚠️  Erro ao consultar Claude: {e}")
+        return _heuristic_detect_techs(key_files, ext_counts)
