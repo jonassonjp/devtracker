@@ -1,10 +1,10 @@
 import json
 import re
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
+from django.db.models import F, Max
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.utils import timezone
 from django.utils.text import slugify
 from django.views.decorators.csrf import csrf_exempt
 
@@ -23,16 +23,16 @@ def _unique_slug(name, exclude_id=None):
 
 def dashboard(request):
     projects = Project.objects.all()
-    today = timezone.localdate()
+    today = date.today()
     heatmap_data = {}
     for i in range(365):
         heatmap_data[str(today - timedelta(days=i))] = 0
     sessions = Session.objects.filter(ended_at__isnull=False)
     for s in sessions:
-        d = str(timezone.localtime(s.started_at).date())
+        d = str(s.started_at.date())
         if d in heatmap_data:
             heatmap_data[d] += s.useful_seconds
-    day_start = timezone.make_aware(datetime.combine(today, time.min))
+    day_start = datetime.combine(today, time.min)
     today_sessions = sessions.filter(
         started_at__gte=day_start, started_at__lt=day_start + timedelta(days=1)
     )
@@ -71,12 +71,12 @@ def dashboard(request):
 def project_detail(request, slug):
     project = get_object_or_404(Project, slug=slug)
     sessions = project.sessions.filter(ended_at__isnull=False).order_by("-started_at")
-    today = timezone.localdate()
+    today = date.today()
     heatmap_data = {}
     for i in range(365):
         heatmap_data[str(today - timedelta(days=i))] = 0
     for s in sessions:
-        d = str(timezone.localtime(s.started_at).date())
+        d = str(s.started_at.date())
         if d in heatmap_data:
             heatmap_data[d] += s.useful_seconds
     return render(
@@ -187,7 +187,10 @@ def api_save_technologies(request, slug):
 
 
 def projects_list(request):
-    projects = Project.objects.all()
+    # Ordena pelo started_at da sessão mais recente; sem sessão vai para o fim
+    projects = Project.objects.annotate(
+        last_worked=Max("sessions__started_at")
+    ).order_by(F("last_worked").desc(nulls_last=True))
     data = [
         {
             "name": p.name,
@@ -249,7 +252,7 @@ def api_start_session(request):
         project.save()
     auto_closed = []
     for s in Session.objects.filter(ended_at__isnull=True):
-        s.ended_at = timezone.now()
+        s.ended_at = datetime.now()
         s.auto_closed = True
         s.save()
         Event.objects.create(
@@ -301,7 +304,7 @@ def api_end_session(request):
     session = Session.objects.filter(ended_at__isnull=True).first()
     if not session:
         return JsonResponse({"error": "Nenhuma sessão ativa."}, status=400)
-    session.ended_at = timezone.now()
+    session.ended_at = datetime.now()
     notes = json.loads(request.body).get("notes", "")
     if notes:
         session.notes = notes
@@ -327,7 +330,7 @@ def api_day(request):
         date = datetime.strptime(date_str, "%Y-%m-%d").date()
     except ValueError:
         return JsonResponse({"error": "date param required (YYYY-MM-DD)"}, status=400)
-    day_start = timezone.make_aware(datetime.combine(date, time.min))
+    day_start = datetime.combine(date, time.min)
     day_end = day_start + timedelta(days=1)
     sessions = (
         Session.objects.filter(
@@ -338,8 +341,8 @@ def api_day(request):
     )
     data = []
     for s in sessions:
-        local_start = timezone.localtime(s.started_at)
-        local_end = timezone.localtime(s.ended_at)
+        local_start = s.started_at
+        local_end = s.ended_at
         data.append(
             {
                 "id": s.id,

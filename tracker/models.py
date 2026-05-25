@@ -48,7 +48,7 @@ class Session(models.Model):
         ordering = ["-started_at"]
 
     def __str__(self):
-        dt = timezone.localtime(self.started_at).strftime("%Y-%m-%d %H:%M")
+        dt = self.started_at.strftime("%Y-%m-%d %H:%M")
         return f"{self.project.name} — {dt}"
 
     @property
@@ -122,5 +122,5 @@ class Event(models.Model):
         ordering = ["timestamp"]
 
     def __str__(self):
-        t = timezone.localtime(self.timestamp).strftime("%H:%M:%S")
+        t = self.timestamp.strftime("%H:%M:%S")
         return f"{self.event_type} @ {t}"

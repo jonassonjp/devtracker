@@ -35,7 +35,11 @@ devtracker server   — run-server
 devtracker stop     — stop-server
 devtracker list     — projects
 devtracker reset    — reset-data
-devtracker web      — abre dashboard no browser
+devtracker web      — verifica se servidor está ativo, inicia se necessário, e abre dashboard no browser
+
+## Fuso horário
+`USE_TZ = False` em `settings.py` — datetimes salvos no horário local do sistema (America/Fortaleza, UTC-3).
+Não usar `timezone.localtime()`, `timezone.localdate()` ou `timezone.make_aware()` — usar `datetime.now()`, `date.today()` e `datetime.combine()` diretamente.
 
 ## Backup
 end-session faz git add db.sqlite3 && git commit && git push automaticamente.

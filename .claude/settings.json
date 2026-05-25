@@ -7,7 +7,8 @@
       "Bash(.venv/bin/python manage.py check)",
       "Bash(.venv/bin/python manage.py showmigrations *)",
       "Bash(ruff check *)",
-      "Bash(vulture *)"
+      "Bash(vulture *)",
+      "Bash(gh label list *)"
     ]
   }
 }

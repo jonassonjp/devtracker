@@ -4,10 +4,10 @@
 {% block content %}
 <div class="page-header"><div class="page-title">Dashboard</div><div class="page-sub">Visão geral da sua atividade de desenvolvimento</div></div>
 <div class="cards">
+  <a class="card card-link" href="/projects/"><div class="card-label">Projetos</div><div class="card-value">{{ projects.count }}</div><div class="card-sub">ativos</div></a>
   <div class="card"><div class="card-label">Hoje</div><div class="card-value" id="today-val">—</div><div class="card-sub">tempo útil</div></div>
   <div class="card"><div class="card-label">Esta semana</div><div class="card-value" id="week-val">—</div><div class="card-sub">últimos 7 dias</div></div>
   <div class="card"><div class="card-label">Total</div><div class="card-value" id="total-val">—</div><div class="card-sub">tempo registrado</div></div>
-  <div class="card"><div class="card-label">Projetos</div><div class="card-value">{{ projects.count }}</div><div class="card-sub">ativos</div></div>
 </div>
 <div class="section">
   <div class="section-title">Atividade — últimos 12 meses</div>
@@ -33,7 +33,7 @@
     <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">clique no gráfico ou na linha para abrir o projeto</div>
   </div>
   <div class="pie-layout">
-    <div class="pie-wrap"><canvas id="pie-chart" width="220" height="220"></canvas></div>
+    <div class="pie-wrap"><canvas id="pie-chart" width="240" height="240"></canvas></div>
     <div class="pie-legend" id="pie-legend"><div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo ainda.</div></div>
   </div>
 </div>
@@ -118,35 +118,89 @@ const legend=document.getElementById('pie-legend');
 if(pd.length){
   const total=pd.reduce((s,p)=>s+p.seconds,0);
   const ctx=pieCanvas.getContext('2d');
-  const cx=110,cy=110,r=100,ri=58;
+  const cx=120,cy=120,r=100,ri=58,EXPLODE=14;
   let angle=-Math.PI/2;
   const slices=[];
   pd.forEach(p=>{
     const slice=(p.seconds/total)*2*Math.PI;
     const start=angle,end=angle+slice;
-    ctx.beginPath();
-    if(pd.length===1){ctx.arc(cx,cy,r,0,2*Math.PI);}
-    else{ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,start,end);ctx.closePath();}
-    ctx.fillStyle=p.color;ctx.fill();
-    if(pd.length>1){ctx.strokeStyle='#0d0f14';ctx.lineWidth=3;ctx.stroke();}
-    slices.push({start,end,slug:p.slug});
+    const mid=(start+end)/2;
+    slices.push({start,end,mid,slug:p.slug,color:p.color});
     angle=end;
   });
-  ctx.beginPath();ctx.arc(cx,cy,ri,0,2*Math.PI);ctx.fillStyle='#13161e';ctx.fill();
-  pieCanvas.style.cursor='pointer';
+
+  // ── Animação de explode ─────────────────────────────────────────────────
+  const offsets=new Float32Array(slices.length); // 0..1 por fatia
+  let hoveredIdx=-1,animId=null;
+
+  function drawPie(){
+    ctx.clearRect(0,0,pieCanvas.width,pieCanvas.height);
+    slices.forEach((s,i)=>{
+      const off=offsets[i]*EXPLODE;
+      const ox=Math.cos(s.mid)*off, oy=Math.sin(s.mid)*off;
+      ctx.beginPath();
+      if(slices.length===1){
+        // Setor único: círculo completo deslocado
+        ctx.arc(cx+ox,cy+oy,r,0,2*Math.PI);
+      } else {
+        // Setor anular: arco externo → arco interno invertido (sem passar pelo centro)
+        ctx.arc(cx+ox,cy+oy,r,s.start,s.end);
+        ctx.arc(cx+ox,cy+oy,ri,s.end,s.start,true);
+        ctx.closePath();
+      }
+      ctx.fillStyle=s.color;ctx.fill();
+      if(slices.length>1){ctx.strokeStyle='#0d0f14';ctx.lineWidth=3;ctx.stroke();}
+    });
+    // Buraco central do donut (move junto quando há 1 só fatia)
+    const hx=slices.length===1?Math.cos(slices[0].mid)*offsets[0]*EXPLODE:0;
+    const hy=slices.length===1?Math.sin(slices[0].mid)*offsets[0]*EXPLODE:0;
+    ctx.beginPath();ctx.arc(cx+hx,cy+hy,ri,0,2*Math.PI);ctx.fillStyle='#13161e';ctx.fill();
+  }
+
+  function tick(){
+    let dirty=false;
+    slices.forEach((_,i)=>{
+      const target=i===hoveredIdx?1:0;
+      const d=target-offsets[i];
+      if(Math.abs(d)>0.005){offsets[i]+=d*0.18;dirty=true;}
+      else if(offsets[i]!==target){offsets[i]=target;dirty=true;}
+    });
+    if(dirty){drawPie();animId=requestAnimationFrame(tick);}
+    else animId=null;
+  }
+  function triggerAnim(){if(!animId)animId=requestAnimationFrame(tick);}
+
+  drawPie(); // render inicial
+
+  // ── Detecção de ângulo (comum a mousemove e click) ───────────────────
+  const BASE=-Math.PI/2;
+  function sliceAt(mx,my){
+    const dx=mx-cx,dy=my-cy,dist=Math.sqrt(dx*dx+dy*dy);
+    if(dist<ri||dist>r+EXPLODE)return -1;
+    const norm=(Math.atan2(dy,dx)-BASE+4*Math.PI)%(2*Math.PI);
+    for(let i=0;i<slices.length;i++){
+      const sn=(slices[i].start-BASE+4*Math.PI)%(2*Math.PI);
+      const en=(slices[i].end-BASE+4*Math.PI)%(2*Math.PI);
+      if(en>sn ? (norm>=sn&&norm<en) : (norm>=sn||norm<en))return i;
+    }
+    return -1;
+  }
+
+  pieCanvas.style.cursor='default';
+  pieCanvas.addEventListener('mousemove',e=>{
+    const rect=pieCanvas.getBoundingClientRect();
+    const idx=sliceAt(e.clientX-rect.left,e.clientY-rect.top);
+    pieCanvas.style.cursor=idx>=0?'pointer':'default';
+    if(idx!==hoveredIdx){hoveredIdx=idx;triggerAnim();}
+  });
+  pieCanvas.addEventListener('mouseleave',()=>{
+    if(hoveredIdx!==-1){hoveredIdx=-1;triggerAnim();}
+    pieCanvas.style.cursor='default';
+  });
   pieCanvas.addEventListener('click',e=>{
     const rect=pieCanvas.getBoundingClientRect();
-    const mx=e.clientX-rect.left,my=e.clientY-rect.top;
-    const dx=mx-cx,dy=my-cy,dist=Math.sqrt(dx*dx+dy*dy);
-    if(dist<ri||dist>r)return;
-    let a=Math.atan2(dy,dx);
-    const base=-Math.PI/2;
-    const norm=(a-base+4*Math.PI)%(2*Math.PI);
-    for(const s of slices){
-      const sn=(s.start-base+4*Math.PI)%(2*Math.PI);
-      const en=(s.end-base+4*Math.PI)%(2*Math.PI);
-      if(norm>=sn&&norm<en){location.href=`/projects/${s.slug}/`;return;}
-    }
+    const idx=sliceAt(e.clientX-rect.left,e.clientY-rect.top);
+    if(idx>=0)location.href=`/projects/${slices[idx].slug}/`;
   });
   const maxSec=pd[0].seconds||1;
   legend.innerHTML='';
