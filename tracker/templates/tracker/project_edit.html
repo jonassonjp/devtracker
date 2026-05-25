@@ -18,9 +18,23 @@
     <div class="form-group"><label class="form-label">Descrição</label><textarea class="form-input" name="description">{{ project.description }}</textarea></div>
     <div class="form-group"><label class="form-label">Linguagem</label><input class="form-input" name="language" value="{{ project.language }}" placeholder="Python, Django, React..."></div>
     <div class="form-group">
-      <label class="form-label">Tecnologias <span style="font-size:12px;color:var(--text2)">(separe por vírgula)</span></label>
-      <input class="form-input" name="technologies" value="{{ project.technologies|join:', ' }}" placeholder="ex: Python, Django, SQLite, HTML/CSS">
-      <div style="font-size:12px;color:var(--text3);margin-top:4px">Lista padronizada exibida no detalhe do projeto</div>
+      <label class="form-label">Tecnologias <span style="font-size:12px;color:var(--text2)">(separe por vírgula em cada categoria)</span></label>
+      {% with t=project.technologies %}
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:11px;font-family:var(--mono);font-weight:700;padding:3px 9px;border-radius:10px;background:rgba(99,179,237,.15);color:#63b3ed;white-space:nowrap;min-width:72px;text-align:center">Backend</span>
+          <input class="form-input" name="tech_backend" value="{{ t.backend|join:', ' }}" placeholder="Python, Django, SQLite, ...">
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:11px;font-family:var(--mono);font-weight:700;padding:3px 9px;border-radius:10px;background:rgba(246,201,14,.15);color:#f6c90e;white-space:nowrap;min-width:72px;text-align:center">Frontend</span>
+          <input class="form-input" name="tech_frontend" value="{{ t.frontend|join:', ' }}" placeholder="React, Tailwind CSS, TypeScript, ...">
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:11px;font-family:var(--mono);font-weight:700;padding:3px 9px;border-radius:10px;background:rgba(0,212,170,.15);color:#00d4aa;white-space:nowrap;min-width:72px;text-align:center">Quality</span>
+          <input class="form-input" name="tech_quality" value="{{ t.quality|join:', ' }}" placeholder="ruff, pre-commit, pytest, Docker, ...">
+        </div>
+      </div>
+      {% endwith %}
     </div>
     <div class="form-group"><label class="form-label">Caminho</label><input class="form-input" name="path" value="{{ project.path }}" placeholder="/home/user/projetos/meu-projeto"></div>
     <div class="form-group"><label class="form-label">Cor</label><div style="display:flex;align-items:center;gap:12px"><input type="color" name="color" value="{{ project.color }}" style="width:48px;height:36px;border:none;background:none;cursor:pointer;padding:0"><span style="font-size:13px;color:var(--text2)">Cor do projeto no dashboard</span></div></div>
