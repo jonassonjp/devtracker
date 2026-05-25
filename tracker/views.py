@@ -33,7 +33,9 @@ def dashboard(request):
         if d in heatmap_data:
             heatmap_data[d] += s.useful_seconds
     day_start = timezone.make_aware(datetime.combine(today, time.min))
-    today_sessions = sessions.filter(started_at__gte=day_start, started_at__lt=day_start + timedelta(days=1))
+    today_sessions = sessions.filter(
+        started_at__gte=day_start, started_at__lt=day_start + timedelta(days=1)
+    )
     week_sessions = sessions.filter(started_at__gte=day_start - timedelta(days=6))
     return render(
         request,
@@ -284,7 +286,9 @@ def api_day(request):
     day_start = timezone.make_aware(datetime.combine(date, time.min))
     day_end = day_start + timedelta(days=1)
     sessions = (
-        Session.objects.filter(ended_at__isnull=False, started_at__gte=day_start, started_at__lt=day_end)
+        Session.objects.filter(
+            ended_at__isnull=False, started_at__gte=day_start, started_at__lt=day_end
+        )
         .select_related("project")
         .order_by("started_at")
     )
@@ -292,20 +296,24 @@ def api_day(request):
     for s in sessions:
         local_start = timezone.localtime(s.started_at)
         local_end = timezone.localtime(s.ended_at)
-        data.append({
-            "id": s.id,
-            "project": s.project.name,
-            "project_slug": s.project.slug,
-            "project_color": s.project.color,
-            "started_at": local_start.strftime("%H:%M"),
-            "ended_at": local_end.strftime("%H:%M"),
-            "coding_seconds": s.coding_seconds,
-            "testing_seconds": s.testing_seconds,
-            "useful_seconds": s.useful_seconds,
-            "notes": s.notes,
-        })
+        data.append(
+            {
+                "id": s.id,
+                "project": s.project.name,
+                "project_slug": s.project.slug,
+                "project_color": s.project.color,
+                "started_at": local_start.strftime("%H:%M"),
+                "ended_at": local_end.strftime("%H:%M"),
+                "coding_seconds": s.coding_seconds,
+                "testing_seconds": s.testing_seconds,
+                "useful_seconds": s.useful_seconds,
+                "notes": s.notes,
+            }
+        )
     total_useful = sum(s.useful_seconds for s in sessions)
-    return JsonResponse({"date": date_str, "total_useful": total_useful, "sessions": data})
+    return JsonResponse(
+        {"date": date_str, "total_useful": total_useful, "sessions": data}
+    )
 
 
 def api_status(request):
