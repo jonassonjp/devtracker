@@ -3,8 +3,10 @@
     "allow": [
       "Bash(.venv/bin/python manage.py test tracker *)",
       "Bash(python manage.py check)",
+      "Bash(python manage.py check *)",
       "Bash(python manage.py showmigrations *)",
       "Bash(.venv/bin/python manage.py check)",
+      "Bash(.venv/bin/python manage.py check *)",
       "Bash(.venv/bin/python manage.py showmigrations *)",
       "Bash(ruff check *)",
       "Bash(vulture *)",
