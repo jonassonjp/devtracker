@@ -37,6 +37,23 @@ devtracker list     — projects
 devtracker reset    — reset-data
 devtracker web      — verifica se servidor está ativo, inicia se necessário, e abre dashboard no browser
 
+## Dashboard — comportamentos visuais
+
+### Cards de resumo
+- Ordem: **Projetos** (1º, clicável → `/projects/`), Hoje, Esta semana, Total
+- O card Projetos usa a classe `card-link` no base.html: é um `<a>` com hover de borda verde
+
+### Gráfico de pizza (donut)
+- Canvas 240×240, centro cx=cy=120, raio externo r=100, raio interno ri=58
+- Cada fatia é um **setor anular** (`arc` externo + `arc` interno invertido) — nunca `moveTo(centro)`
+- Efeito hover: fatia desliza 14px para fora via `requestAnimationFrame` (ease-out, fator 0.18/frame)
+- Bug clássico tratado: última fatia que cruza 0°/360° usa `en>sn ? (norm>=sn&&norm<en) : (norm>=sn||norm<en)`
+- Não usar `moveTo(cx, cy)` — causa o bug visual de "centro preso" na animação
+
+### Página de projetos (`/projects/`)
+- Ordenada por sessão mais recente: `annotate(last_worked=Max("sessions__started_at")).order_by(F("last_worked").desc(nulls_last=True))`
+- Projetos sem sessão ficam no final (`nulls_last=True`)
+
 ## Fuso horário
 `USE_TZ = False` em `settings.py` — datetimes salvos no horário local do sistema (America/Fortaleza, UTC-3).
 Não usar `timezone.localtime()`, `timezone.localdate()` ou `timezone.make_aware()` — usar `datetime.now()`, `date.today()` e `datetime.combine()` diretamente.
