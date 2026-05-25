@@ -13,6 +13,105 @@ from django.utils.text import slugify
 
 from tracker.models import Project
 
+# ------------------------------------------------------------------
+# Templates do padrão de qualidade
+# ------------------------------------------------------------------
+
+PRE_COMMIT_TEMPLATE = """\
+exclude: ^(\\.idea)/
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.11
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/jendrikseipp/vulture
+    rev: v2.16
+    hooks:
+      - id: vulture
+        args:
+          - --min-confidence=80
+        pass_filenames: true
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: debug-statements
+"""
+
+PYPROJECT_RUFF_SECTION = """\
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+indent-width = 4
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "C90", "I", "N", "UP", "YTT"]
+ignore = ["E501"]
+
+[tool.ruff.lint.flake8-builtins]
+builtins-ignorelist = ["id", "all", "any", "sum", "min", "max"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+"""
+
+SETUP_QUALITY_SCRIPT = """\
+#!/usr/bin/env bash
+# setup-quality.sh — instala ferramentas de qualidade no projeto
+# Execute com o virtualenv do projeto ativado:
+#   source .venv/bin/activate
+#   bash setup-quality.sh
+
+set -e
+
+echo ""
+echo "⬡  DevTracker — instalando padrão de qualidade"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+# Verifica se está em um virtualenv
+if [ -z "$VIRTUAL_ENV" ]; then
+    echo "⚠️   Atenção: nenhum virtualenv ativo."
+    echo "    Ative antes de rodar: source .venv/bin/activate"
+    echo ""
+    read -rp "Continuar mesmo assim? [s/N] " resp
+    [[ "$resp" =~ ^[Ss]$ ]] || exit 1
+fi
+
+echo ""
+echo "📦  Instalando ruff, vulture e pre-commit..."
+pip install --quiet "ruff>=0.11.11" "vulture>=2.16" "pre-commit>=3.0.0"
+
+echo "🔗  Instalando hooks de pre-commit..."
+pre-commit install
+
+echo ""
+echo "✅  Padrão de qualidade instalado com sucesso!"
+echo ""
+echo "   Para rodar manualmente:  pre-commit run --all-files"
+echo "   Para atualizar hooks:    pre-commit autoupdate"
+echo ""
+
+# Remove este script após a instalação
+rm -- "$0"
+echo "🗑️   setup-quality.sh removido (não é mais necessário)."
+"""
+
+
+# ------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------
+
 
 def unique_slug(name):
     base = slugify(name)
@@ -26,6 +125,82 @@ def unique_slug(name):
 
 def default_nickname(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def has_pre_commit_config(directory):
+    return os.path.isfile(os.path.join(directory, ".pre-commit-config.yaml"))
+
+
+def has_pyproject_ruff(directory):
+    path = os.path.join(directory, "pyproject.toml")
+    if not os.path.isfile(path):
+        return False
+    with open(path) as f:
+        return "[tool.ruff]" in f.read()
+
+
+def pre_commit_hooks_installed(directory):
+    return os.path.isfile(os.path.join(directory, ".git", "hooks", "pre-commit"))
+
+
+def check_quality_standard(directory):
+    """Verifica e instala o padrão de qualidade no projeto."""
+    issues = []
+
+    if not has_pre_commit_config(directory):
+        issues.append("pre-commit-config")
+    if not has_pyproject_ruff(directory):
+        issues.append("pyproject-ruff")
+    if not pre_commit_hooks_installed(directory):
+        issues.append("hooks-not-installed")
+
+    if not issues:
+        print("✅  Padrão de qualidade já instalado no projeto.")
+        return
+
+    print()
+    print("⬡  Padrão de qualidade")
+    print("━" * 38)
+
+    # Cria .pre-commit-config.yaml se não existir
+    if "pre-commit-config" in issues:
+        config_path = os.path.join(directory, ".pre-commit-config.yaml")
+        with open(config_path, "w") as f:
+            f.write(PRE_COMMIT_TEMPLATE)
+        print("  📄  .pre-commit-config.yaml criado")
+
+    # Adiciona seção [tool.ruff] ao pyproject.toml se não existir
+    if "pyproject-ruff" in issues:
+        pyproject_path = os.path.join(directory, "pyproject.toml")
+        if os.path.isfile(pyproject_path):
+            with open(pyproject_path, "a") as f:
+                f.write("\n" + PYPROJECT_RUFF_SECTION)
+            print("  📄  pyproject.toml — seção [tool.ruff] adicionada")
+        else:
+            with open(pyproject_path, "w") as f:
+                f.write(PYPROJECT_RUFF_SECTION)
+            print("  📄  pyproject.toml criado com configuração ruff")
+
+    # Cria script de instalação para rodar com venv ativo
+    script_path = os.path.join(directory, "setup-quality.sh")
+    with open(script_path, "w") as f:
+        f.write(SETUP_QUALITY_SCRIPT)
+    os.chmod(script_path, 0o755)
+    print("  📄  setup-quality.sh criado")
+
+    print()
+    print("  ⚠️   Ainda é necessário instalar os hooks no ambiente virtual.")
+    print("  Execute os comandos abaixo no terminal do projeto:")
+    print()
+    print(f"    cd {directory}")
+    print("    source .venv/bin/activate   # ou o seu venv")
+    print("    bash setup-quality.sh")
+    print()
+
+
+# ------------------------------------------------------------------
+# Main
+# ------------------------------------------------------------------
 
 
 def main():
@@ -131,6 +306,13 @@ def main():
     print(f"✅  Projeto criado: {project.name}")
     print(f"   Apelido:   {project.nickname}")
     print(f"   Diretório: {directory}")
+
+    # Verifica e configura padrão de qualidade
+    if os.path.isdir(directory):
+        check_quality_standard(directory)
+    else:
+        print(f"⚠️   Diretório não encontrado: {directory}")
+        print("    O padrão de qualidade não foi verificado.")
 
     if not open_pycharm(directory):
         print(f"⚠️   PyCharm não encontrado. Abra manualmente: {directory}")
