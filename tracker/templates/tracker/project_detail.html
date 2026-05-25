@@ -20,18 +20,44 @@
     <button onclick="toggleTechEdit()" class="btn btn-ghost" id="tech-edit-btn" style="padding:5px 14px;font-size:12px">✎ Editar</button>
   </div>
   <div id="tech-view">
-    {% if project.technologies %}
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
-      {% for tech in project.technologies %}<span class="tech-tag">{{ tech }}</span>{% endfor %}
+    {% with t=project.technologies %}
+    {% if t.backend or t.frontend or t.quality %}
+    <div class="tech-cats">
+      {% if t.backend %}<div class="tech-cat">
+        <div class="tech-cat-label tech-cat-be">Backend</div>
+        <div class="tech-cat-tags">{% for tech in t.backend %}<span class="tech-tag tech-tag-be">{{ tech }}</span>{% endfor %}</div>
+      </div>{% endif %}
+      {% if t.frontend %}<div class="tech-cat">
+        <div class="tech-cat-label tech-cat-fe">Frontend</div>
+        <div class="tech-cat-tags">{% for tech in t.frontend %}<span class="tech-tag tech-tag-fe">{{ tech }}</span>{% endfor %}</div>
+      </div>{% endif %}
+      {% if t.quality %}<div class="tech-cat">
+        <div class="tech-cat-label tech-cat-q">Quality</div>
+        <div class="tech-cat-tags">{% for tech in t.quality %}<span class="tech-tag tech-tag-q">{{ tech }}</span>{% endfor %}</div>
+      </div>{% endif %}
     </div>
     {% else %}
     <span style="color:var(--text3);font-size:13px">Nenhuma tecnologia cadastrada. Clique em Editar para adicionar.</span>
     {% endif %}
+    {% endwith %}
   </div>
   <div id="tech-edit-form" style="display:none">
-    <div style="font-size:12px;color:var(--text2);margin-bottom:8px">Separe por vírgula: Python, Django, SQLite, ...</div>
-    <textarea id="tech-input" class="form-input" rows="2" placeholder="Python, Django, SQLite, HTML/CSS, JavaScript">{{ project.technologies|join:", " }}</textarea>
-    <div style="display:flex;gap:8px;margin-top:10px">
+    <div style="font-size:12px;color:var(--text2);margin-bottom:16px">Preencha por categoria (separe itens por vírgula):</div>
+    {% with t=project.technologies %}
+    <div class="tech-edit-group">
+      <label class="tech-edit-label tech-cat-be">Backend</label>
+      <input id="tech-be" class="form-input" placeholder="Python, Django, SQLite" value="{{ t.backend|join:', ' }}">
+    </div>
+    <div class="tech-edit-group">
+      <label class="tech-edit-label tech-cat-fe">Frontend</label>
+      <input id="tech-fe" class="form-input" placeholder="React, Tailwind CSS, TypeScript" value="{{ t.frontend|join:', ' }}">
+    </div>
+    <div class="tech-edit-group">
+      <label class="tech-edit-label tech-cat-q">Quality Control</label>
+      <input id="tech-q" class="form-input" placeholder="ruff, pytest, pre-commit" value="{{ t.quality|join:', ' }}">
+    </div>
+    {% endwith %}
+    <div style="display:flex;gap:8px;margin-top:14px">
       <button onclick="saveTechs()" class="btn btn-primary" style="padding:7px 18px;font-size:13px">Salvar</button>
       <button onclick="toggleTechEdit()" class="btn btn-ghost" style="padding:7px 18px;font-size:13px">Cancelar</button>
     </div>
@@ -89,7 +115,19 @@ document.querySelectorAll('.notes-toggle').forEach(a=>{
 <style>
 .notes-toggle{font-size:12px;color:var(--accent);margin-left:4px;white-space:nowrap}
 .notes-toggle:hover{text-decoration:underline}
-.tech-tag{display:inline-flex;align-items:center;padding:4px 12px;border-radius:20px;font-size:12px;font-family:var(--mono);font-weight:600;background:rgba(0,212,170,.1);color:var(--accent);border:1px solid rgba(0,212,170,.2)}
+.tech-cats{display:flex;flex-direction:column;gap:14px}
+.tech-cat{display:flex;align-items:flex-start;gap:12px}
+.tech-cat-label{font-size:11px;font-family:var(--mono);font-weight:700;letter-spacing:.05em;padding:3px 9px;border-radius:10px;white-space:nowrap;flex-shrink:0;margin-top:2px}
+.tech-cat-be{background:rgba(99,179,237,.15);color:#63b3ed}
+.tech-cat-fe{background:rgba(246,201,14,.15);color:#f6c90e}
+.tech-cat-q{background:rgba(0,212,170,.15);color:#00d4aa}
+.tech-cat-tags{display:flex;flex-wrap:wrap;gap:6px}
+.tech-tag{display:inline-flex;align-items:center;padding:4px 11px;border-radius:20px;font-size:12px;font-family:var(--mono);font-weight:600}
+.tech-tag-be{background:rgba(99,179,237,.1);color:#63b3ed;border:1px solid rgba(99,179,237,.2)}
+.tech-tag-fe{background:rgba(246,201,14,.1);color:#f6c90e;border:1px solid rgba(246,201,14,.2)}
+.tech-tag-q{background:rgba(0,212,170,.1);color:#00d4aa;border:1px solid rgba(0,212,170,.2)}
+.tech-edit-group{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.tech-edit-label{font-size:11px;font-family:var(--mono);font-weight:700;padding:3px 9px;border-radius:10px;white-space:nowrap;flex-shrink:0;min-width:80px;text-align:center}
 </style>
 <script>
 function toggleTechEdit(){
@@ -102,9 +140,17 @@ function toggleTechEdit(){
   btn.textContent=editing?'✕ Cancelar':'✎ Editar';
 }
 function getCookie(name){const v=document.cookie.match('(^|;) ?'+name+'=([^;]*)(;|$)');return v?v[2]:null;}
+function parseCat(id){return document.getElementById(id).value.split(',').map(t=>t.trim()).filter(t=>t);}
+function renderTechView(techs){
+  const cats=[['be','Backend',techs.backend||[]],['fe','Frontend',techs.frontend||[]],['q','Quality',techs.quality||[]]];
+  const hasAny=cats.some(([,,items])=>items.length>0);
+  if(!hasAny)return'<span style="color:var(--text3);font-size:13px">Nenhuma tecnologia cadastrada. Clique em Editar para adicionar.</span>';
+  return'<div class="tech-cats">'+cats.filter(([,,items])=>items.length).map(([k,label,items])=>
+    `<div class="tech-cat"><div class="tech-cat-label tech-cat-${k}">${label}</div><div class="tech-cat-tags">${items.map(t=>`<span class="tech-tag tech-tag-${k}">${t}</span>`).join('')}</div></div>`
+  ).join('')+'</div>';
+}
 async function saveTechs(){
-  const input=document.getElementById('tech-input').value;
-  const techs=input.split(',').map(t=>t.trim()).filter(t=>t);
+  const techs={backend:parseCat('tech-be'),frontend:parseCat('tech-fe'),quality:parseCat('tech-q')};
   const btn=document.querySelector('[onclick="saveTechs()"]');
   btn.disabled=true;btn.textContent='Salvando...';
   try{
@@ -115,12 +161,7 @@ async function saveTechs(){
     });
     const d=await r.json();
     if(d.ok){
-      const view=document.getElementById('tech-view');
-      if(techs.length){
-        view.innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px">'+techs.map(t=>`<span class="tech-tag">${t}</span>`).join('')+'</div>';
-      }else{
-        view.innerHTML='<span style="color:var(--text3);font-size:13px">Nenhuma tecnologia cadastrada. Clique em Editar para adicionar.</span>';
-      }
+      document.getElementById('tech-view').innerHTML=renderTechView(d.technologies);
       toggleTechEdit();
     }else{alert('Erro: '+d.error);btn.disabled=false;btn.textContent='Salvar';}
   }catch(e){alert('Erro: '+e.message);btn.disabled=false;btn.textContent='Salvar';}

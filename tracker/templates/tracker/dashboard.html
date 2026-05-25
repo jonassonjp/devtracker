@@ -28,11 +28,18 @@
   <div id="day-detail-body"></div>
 </div>
 <div class="section" id="pie-section">
-  <div class="section-title">Tempo por projeto</div>
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+    <div class="section-title" style="margin-bottom:0">Tempo por projeto</div>
+    <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">clique no gráfico ou na linha para abrir o projeto</div>
+  </div>
   <div class="pie-layout">
     <div class="pie-wrap"><canvas id="pie-chart" width="220" height="220"></canvas></div>
     <div class="pie-legend" id="pie-legend"><div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo ainda.</div></div>
   </div>
+</div>
+<div class="section" id="projects-breakdown">
+  <div class="section-title">Projetos</div>
+  <div id="projects-table"><div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo registrado.</div></div>
 </div>
 <div class="section"><div class="section-title">Sessões recentes</div>
     <div class="session-list">
@@ -146,7 +153,7 @@ if(pd.length){
   pd.forEach(p=>{
     const pct=Math.round(p.seconds/total*100);
     const barW=Math.round(p.seconds/maxSec*100);
-    legend.innerHTML+=`<div class="pie-leg-item" style="cursor:pointer" onclick="location.href='/projects/${p.slug}/'">
+    legend.innerHTML+=`<div class="pie-leg-item" onclick="location.href='/projects/${p.slug}/'">
       <div class="pie-leg-dot" style="background:${p.color}"></div>
       <div class="pie-leg-name">${p.name}</div>
       <div class="pie-leg-bar"><div class="pie-leg-fill" style="width:${barW}%;background:${p.color}"></div></div>
@@ -156,6 +163,41 @@ if(pd.length){
   });
 }else{
   pieCanvas.style.display='none';
+}
+// ── Tabela de projetos individuais ─────────────────────────────────────
+const allPd=[...projData].sort((a,b)=>b.seconds-a.seconds);
+const totalAll=allPd.reduce((s,p)=>s+p.seconds,0)||1;
+const tbl=document.getElementById('projects-table');
+if(allPd.length){
+  let html='<div class="proj-table">';
+  allPd.forEach(p=>{
+    const pct=Math.round(p.seconds/totalAll*100);
+    const t=p.technologies||{};
+    const tags=[
+      ...(t.backend||[]).map(x=>`<span class="ptag ptag-be">${x}</span>`),
+      ...(t.frontend||[]).map(x=>`<span class="ptag ptag-fe">${x}</span>`),
+      ...(t.quality||[]).map(x=>`<span class="ptag ptag-q">${x}</span>`),
+    ].join('');
+    html+=`<div class="proj-row" onclick="location.href='/projects/${p.slug}/'">
+      <div class="proj-row-left">
+        <div class="proj-dot" style="background:${p.color}"></div>
+        <div class="proj-info">
+          <div class="proj-name">${p.name}</div>
+          ${tags?`<div class="proj-tags">${tags}</div>`:''}
+        </div>
+      </div>
+      <div class="proj-row-right">
+        <div class="proj-bar-wrap"><div class="proj-bar-fill" style="width:${pct}%;background:${p.color}"></div></div>
+        <div class="proj-meta">
+          <span class="proj-time">${fmt(p.seconds)}</span>
+          <span class="proj-sessions">${p.sessions} sessão(ões)</span>
+          <span class="proj-pct">${pct}%</span>
+        </div>
+      </div>
+    </div>`;
+  });
+  html+='</div>';
+  tbl.innerHTML=html;
 }
 document.querySelectorAll('[data-secs]').forEach(el=>{el.textContent=fmt(parseInt(el.dataset.secs));});
 </script>
@@ -171,6 +213,26 @@ document.querySelectorAll('[data-secs]').forEach(el=>{el.textContent=fmt(parseIn
 .pie-leg-time{font-size:12px;font-family:var(--mono);color:var(--text2);min-width:64px;text-align:right;flex-shrink:0}
 .pie-leg-pct{font-size:11px;font-family:var(--mono);color:var(--text3);min-width:36px;text-align:right;flex-shrink:0}
 @media(max-width:700px){.pie-layout{flex-direction:column}.pie-wrap{align-self:center}}
+.proj-table{display:flex;flex-direction:column;gap:8px}
+.proj-row{display:flex;align-items:center;gap:16px;padding:12px 14px;border-radius:8px;background:var(--bg2);cursor:pointer;transition:background .15s}
+.proj-row:hover{background:var(--bg3)}
+.proj-row-left{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:0}
+.proj-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.proj-info{flex:1;min-width:0}
+.proj-name{font-size:14px;font-weight:600;color:var(--text1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.proj-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.ptag{font-size:10px;font-family:var(--mono);padding:2px 7px;border-radius:10px;font-weight:500}
+.ptag-be{background:rgba(99,179,237,.12);color:#63b3ed}
+.ptag-fe{background:rgba(252,211,77,.12);color:#f6c90e}
+.ptag-q{background:rgba(0,212,170,.12);color:#00d4aa}
+.proj-row-right{flex-shrink:0;width:260px;display:flex;flex-direction:column;gap:5px}
+.proj-bar-wrap{height:5px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.proj-bar-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1)}
+.proj-meta{display:flex;align-items:center;gap:8px;font-family:var(--mono)}
+.proj-time{font-size:13px;color:var(--accent);font-weight:600;flex:1}
+.proj-sessions{font-size:11px;color:var(--text3)}
+.proj-pct{font-size:11px;color:var(--text3);min-width:30px;text-align:right}
+@media(max-width:700px){.proj-row{flex-direction:column;align-items:stretch}.proj-row-right{width:100%}}
 .heatmap-day{cursor:default}
 .heatmap-day[data-level]{cursor:pointer}
 .heatmap-day-active{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}

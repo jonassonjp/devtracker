@@ -55,6 +55,9 @@ def dashboard(request):
                         "seconds": p.total_seconds,
                         "color": p.color,
                         "sessions": p.total_sessions,
+                        "technologies": p.technologies
+                        if isinstance(p.technologies, dict)
+                        else {},
                     }
                     for p in projects
                     if p.total_seconds > 0
@@ -117,8 +120,14 @@ def project_edit(request, slug):
             ):
                 errors["nickname"] = f'Apelido "{nickname}" já está em uso.'
 
-        technologies_raw = request.POST.get("technologies", "")
-        technologies = [t.strip() for t in technologies_raw.split(",") if t.strip()]
+        backend_raw = request.POST.get("tech_backend", "")
+        frontend_raw = request.POST.get("tech_frontend", "")
+        quality_raw = request.POST.get("tech_quality", "")
+        technologies = {
+            "backend": [t.strip() for t in backend_raw.split(",") if t.strip()],
+            "frontend": [t.strip() for t in frontend_raw.split(",") if t.strip()],
+            "quality": [t.strip() for t in quality_raw.split(",") if t.strip()],
+        }
 
         if not errors:
             if name != project.name:
@@ -155,11 +164,21 @@ def api_save_technologies(request, slug):
     project = get_object_or_404(Project, slug=slug)
     try:
         data = json.loads(request.body)
-        raw = data.get("technologies", [])
-        if isinstance(raw, list):
-            techs = [str(t).strip() for t in raw if str(t).strip()]
+        raw = data.get("technologies", {})
+        if isinstance(raw, dict):
+            techs = {
+                "backend": [
+                    str(t).strip() for t in raw.get("backend", []) if str(t).strip()
+                ],
+                "frontend": [
+                    str(t).strip() for t in raw.get("frontend", []) if str(t).strip()
+                ],
+                "quality": [
+                    str(t).strip() for t in raw.get("quality", []) if str(t).strip()
+                ],
+            }
         else:
-            techs = [t.strip() for t in str(raw).split(",") if t.strip()]
+            techs = {"backend": [], "frontend": [], "quality": []}
         project.technologies = techs
         project.save()
         return JsonResponse({"ok": True, "technologies": techs})

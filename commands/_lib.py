@@ -231,116 +231,267 @@ _CONFIG_FILES = [
 ]
 
 
-def _heuristic_detect_techs(key_files: dict, ext_counts: dict) -> list:
-    """Detecção heurística de tecnologias baseada em arquivos de configuração."""
-    techs: set = set()
+_BACKEND_TECHS = {
+    "python",
+    "django",
+    "fastapi",
+    "flask",
+    "sqlalchemy",
+    "celery",
+    "node.js",
+    "nodejs",
+    "express",
+    "go",
+    "rust",
+    "ruby",
+    "ruby on rails",
+    "rails",
+    "php",
+    "laravel",
+    "java",
+    "kotlin",
+    "elixir",
+    "phoenix",
+    "postgresql",
+    "postgres",
+    "sqlite",
+    "mysql",
+    "mongodb",
+    "redis",
+    "rest framework",
+    "drf",
+    "django rest framework",
+    "simplejwt",
+    "jwt",
+    "whitenoise",
+    "gunicorn",
+    "uvicorn",
+    "asgi",
+    "wsgi",
+    "anthropic",
+    "openai",
+    "gemini",
+    "langchain",
+    "c#",
+    ".net",
+    "asp.net",
+    "spring",
+    "hibernate",
+}
+
+_FRONTEND_TECHS = {
+    "react",
+    "vue",
+    "vue.js",
+    "angular",
+    "svelte",
+    "typescript",
+    "javascript",
+    "html",
+    "css",
+    "html/css",
+    "tailwind",
+    "tailwind css",
+    "bootstrap",
+    "next.js",
+    "nextjs",
+    "nuxt.js",
+    "nuxt",
+    "vite",
+    "webpack",
+    "jquery",
+    "htmx",
+    "alpine.js",
+    "alpinejs",
+    "dart",
+    "flutter",
+    "swift",
+    "kotlin multiplatform",
+    "react native",
+    "expo",
+}
+
+_QUALITY_TECHS = {
+    "ruff",
+    "vulture",
+    "pre-commit",
+    "precommit",
+    "pytest",
+    "black",
+    "isort",
+    "flake8",
+    "mypy",
+    "pylint",
+    "eslint",
+    "prettier",
+    "jest",
+    "playwright",
+    "cypress",
+    "vitest",
+    "coverage",
+    "docker",
+    "github actions",
+    "ci",
+    "cd",
+    "sonarqube",
+    "factory_boy",
+    "faker",
+}
+
+
+def categorize_technologies(techs: list) -> dict:
+    """Classifica uma lista plana de tecnologias em backend/frontend/quality."""
+    backend, frontend, quality = [], [], []
+    for tech in techs:
+        key = tech.lower().strip()
+        if key in _QUALITY_TECHS:
+            quality.append(tech)
+        elif key in _FRONTEND_TECHS:
+            frontend.append(tech)
+        else:
+            backend.append(tech)
+    return {"backend": backend, "frontend": frontend, "quality": quality}
+
+
+def _heuristic_detect_techs(key_files: dict, ext_counts: dict) -> dict:
+    """Detecção heurística de tecnologias — retorna dict categorizado."""
+    backend: set = set()
+    frontend: set = set()
+    quality: set = set()
     content_all = " ".join(key_files.values()).lower()
 
-    # Python
+    # --- Backend ---
     if any(
         f in key_files for f in ("requirements.txt", "Pipfile", "setup.py", "setup.cfg")
     ):
-        techs.add("Python")
+        backend.add("Python")
     if "pyproject.toml" in key_files:
-        techs.add("Python")
+        backend.add("Python")
     if "django" in content_all:
-        techs.add("Django")
+        backend.add("Django")
     if "fastapi" in content_all:
-        techs.add("FastAPI")
+        backend.add("FastAPI")
     if "flask" in content_all:
-        techs.add("Flask")
+        backend.add("Flask")
     if "sqlalchemy" in content_all:
-        techs.add("SQLAlchemy")
+        backend.add("SQLAlchemy")
     if "celery" in content_all:
-        techs.add("Celery")
+        backend.add("Celery")
     if "sqlite" in content_all or "sqlite3" in content_all:
-        techs.add("SQLite")
+        backend.add("SQLite")
     if "postgresql" in content_all or "psycopg" in content_all:
-        techs.add("PostgreSQL")
+        backend.add("PostgreSQL")
     if "redis" in content_all:
-        techs.add("Redis")
+        backend.add("Redis")
+    if "Cargo.toml" in key_files:
+        backend.add("Rust")
+    if "go.mod" in key_files:
+        backend.add("Go")
+    if "Gemfile" in key_files:
+        backend.add("Ruby")
+        if "rails" in content_all:
+            backend.add("Ruby on Rails")
+    if "composer.json" in key_files:
+        backend.add("PHP")
+        if "laravel" in content_all:
+            backend.add("Laravel")
+    if "pom.xml" in key_files or "build.gradle" in key_files:
+        backend.add("Java")
+    if "mix.exs" in key_files:
+        backend.add("Elixir")
 
-    # JS/TS
+    # --- Frontend ---
     if "package.json" in key_files:
-        techs.add("Node.js")
         pkg = key_files["package.json"].lower()
         if '"react"' in pkg:
-            techs.add("React")
+            frontend.add("React")
         if '"next"' in pkg:
-            techs.add("Next.js")
+            frontend.add("Next.js")
         if '"vue"' in pkg:
-            techs.add("Vue.js")
+            frontend.add("Vue.js")
         if '"@angular' in pkg or '"angular"' in pkg:
-            techs.add("Angular")
+            frontend.add("Angular")
         if '"svelte"' in pkg:
-            techs.add("Svelte")
+            frontend.add("Svelte")
         if '"typescript"' in pkg or '"ts-node"' in pkg:
-            techs.add("TypeScript")
+            frontend.add("TypeScript")
         if '"express"' in pkg:
-            techs.add("Express")
+            backend.add("Express")
+            backend.add("Node.js")
         if '"tailwindcss"' in pkg:
-            techs.add("Tailwind CSS")
+            frontend.add("Tailwind CSS")
         if '"vite"' in pkg:
-            techs.add("Vite")
-
-    # Outras linguagens
-    if "Cargo.toml" in key_files:
-        techs.add("Rust")
-    if "go.mod" in key_files:
-        techs.add("Go")
-    if "Gemfile" in key_files:
-        techs.add("Ruby")
-        if "rails" in content_all:
-            techs.add("Ruby on Rails")
-    if "composer.json" in key_files:
-        techs.add("PHP")
-        if "laravel" in content_all:
-            techs.add("Laravel")
+            frontend.add("Vite")
+        if not any(x in pkg for x in ('"express"', '"fastify"')):
+            if '"react"' in pkg or '"vue"' in pkg or '"angular"' in pkg:
+                pass  # frontend only
+            else:
+                backend.add("Node.js")
     if "pubspec.yaml" in key_files:
-        techs.add("Flutter")
-        techs.add("Dart")
-    if "pom.xml" in key_files or "build.gradle" in key_files:
-        techs.add("Java")
-    if "mix.exs" in key_files:
-        techs.add("Elixir")
+        frontend.add("Flutter")
+    if any(f in key_files for f in ("angular.json",)):
+        frontend.add("Angular")
+    if any(f in key_files for f in ("next.config.js", "next.config.ts")):
+        frontend.add("Next.js")
+    if any(f in key_files for f in ("vite.config.js", "vite.config.ts")):
+        frontend.add("Vite")
+    if any(f in key_files for f in ("tailwind.config.js", "tailwind.config.ts")):
+        frontend.add("Tailwind CSS")
+    if any(f in key_files for f in ("nuxt.config.js",)):
+        frontend.add("Nuxt.js")
+    if "svelte.config.js" in key_files:
+        frontend.add("Svelte")
 
-    # Infra
+    # Extensões → frontend ou backend
+    ext_map = {
+        ".py": ("backend", "Python"),
+        ".go": ("backend", "Go"),
+        ".rs": ("backend", "Rust"),
+        ".rb": ("backend", "Ruby"),
+        ".java": ("backend", "Java"),
+        ".kt": ("backend", "Kotlin"),
+        ".php": ("backend", "PHP"),
+        ".js": ("frontend", "JavaScript"),
+        ".ts": ("frontend", "TypeScript"),
+        ".jsx": ("frontend", "React"),
+        ".tsx": ("frontend", "React"),
+        ".vue": ("frontend", "Vue.js"),
+        ".svelte": ("frontend", "Svelte"),
+        ".dart": ("frontend", "Flutter"),
+        ".swift": ("frontend", "Swift"),
+    }
+    for ext, (cat, tech) in ext_map.items():
+        if ext_counts.get(ext, 0) >= 3:
+            (backend if cat == "backend" else frontend).add(tech)
+
+    # --- Quality ---
     if any(
         f in key_files
         for f in ("Dockerfile", "docker-compose.yml", "docker-compose.yaml")
     ):
-        techs.add("Docker")
+        quality.add("Docker")
+    if ".pre-commit-config.yaml" in key_files or os.path.isfile(
+        os.path.join(next(iter(key_files.values()), ""), ".pre-commit-config.yaml")
+    ):
+        quality.add("pre-commit")
+    if "pytest" in content_all:
+        quality.add("pytest")
+    if "ruff" in content_all:
+        quality.add("ruff")
+    if "playwright" in content_all:
+        quality.add("playwright")
 
-    # Extensões
-    ext_map = {
-        ".py": "Python",
-        ".js": "JavaScript",
-        ".ts": "TypeScript",
-        ".jsx": "React",
-        ".tsx": "React",
-        ".go": "Go",
-        ".rs": "Rust",
-        ".rb": "Ruby",
-        ".java": "Java",
-        ".kt": "Kotlin",
-        ".swift": "Swift",
-        ".dart": "Flutter",
-        ".vue": "Vue.js",
-        ".svelte": "Svelte",
-        ".php": "PHP",
+    return {
+        "backend": sorted(backend),
+        "frontend": sorted(frontend),
+        "quality": sorted(quality),
     }
-    for ext, tech in ext_map.items():
-        if ext_counts.get(ext, 0) >= 3:
-            techs.add(tech)
-
-    return sorted(techs)
 
 
-def detect_project_technologies(directory: str) -> list:
-    """Varre o diretório do projeto e detecta tecnologias usadas.
+def detect_project_technologies(directory: str) -> dict:
+    """Varre o diretório e detecta tecnologias categorizadas (backend/frontend/quality).
 
-    Informa ao usuário o que está fazendo em cada etapa.
-    Usa Claude (Haiku) para padronizar; cai em heurística se não houver API key.
+    Usa Claude Haiku para padronizar; cai em heurística se não houver API key.
     """
     print("  📂 Coletando arquivos de configuração...")
     key_files: dict = {}
@@ -354,6 +505,10 @@ def detect_project_technologies(directory: str) -> list:
                 print(f"     ✓ {fname}")
             except OSError:
                 pass
+
+    # Verifica pre-commit diretamente no diretório
+    if os.path.isfile(os.path.join(directory, ".pre-commit-config.yaml")):
+        key_files[".pre-commit-config.yaml"] = "(present)"
 
     print("  🔍 Analisando extensões de arquivos...")
     ext_counts: dict = {}
@@ -377,14 +532,14 @@ def detect_project_technologies(directory: str) -> list:
 
     if not key_files and not top_exts:
         print("  ⚠️  Nenhum arquivo encontrado para análise.")
-        return []
+        return {"backend": [], "frontend": [], "quality": []}
 
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if not api_key:
         print("  ℹ️  ANTHROPIC_API_KEY não definida — usando detecção heurística.")
         return _heuristic_detect_techs(key_files, ext_counts)
 
-    print("  🤖 Consultando Claude para identificar e padronizar tecnologias...")
+    print("  🤖 Consultando Claude para identificar e categorizar tecnologias...")
 
     parts = []
     for fname, content in list(key_files.items())[:8]:
@@ -403,23 +558,32 @@ def detect_project_technologies(directory: str) -> list:
         client = anthropic.Anthropic(api_key=api_key)
         response = client.messages.create(
             model="claude-haiku-4-5-20251001",
-            max_tokens=150,
+            max_tokens=250,
             messages=[
                 {
                     "role": "user",
                     "content": (
-                        "Com base nos arquivos de configuração abaixo, liste as tecnologias "
-                        "do projeto em formato padronizado (ex: Python, Django, React, Node.js, "
-                        "PostgreSQL, Docker). Retorne APENAS uma lista separada por vírgula, "
-                        "máximo 10 itens, do mais importante ao menos importante. Sem explicações.\n\n"
-                        + context
+                        "Analise os arquivos abaixo e categorize as tecnologias do projeto "
+                        "em três grupos. Retorne SOMENTE JSON neste formato exato, sem "
+                        "explicações:\n"
+                        '{"backend":["Python","Django"],"frontend":["React"],'
+                        '"quality":["ruff","pytest"]}\n\n'
+                        "Regras: backend=linguagens de servidor, frameworks, bancos de dados; "
+                        "frontend=UI, CSS, JS frameworks; quality=linting, testes, CI/CD, Docker. "
+                        "Máximo 6 itens por categoria.\n\n" + context
                     ),
                 }
             ],
         )
         raw = response.content[0].text.strip()
-        techs = [t.strip() for t in raw.split(",") if t.strip()]
-        return techs[:10]
+        import json as _json
+
+        parsed = _json.loads(raw)
+        return {
+            "backend": [str(t) for t in parsed.get("backend", [])][:6],
+            "frontend": [str(t) for t in parsed.get("frontend", [])][:6],
+            "quality": [str(t) for t in parsed.get("quality", [])][:6],
+        }
     except Exception as e:
         print(f"  ⚠️  Erro ao consultar Claude: {e}")
         return _heuristic_detect_techs(key_files, ext_counts)

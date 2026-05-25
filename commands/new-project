@@ -264,11 +264,19 @@ def check_documentation(directory, project_name, technologies):
 
     if not os.path.isfile(claude_path):
         # Cria CLAUDE.md do zero
-        stack_line = (
-            ", ".join(technologies)
-            if technologies
-            else "<!-- ex: Python, Django, SQLite -->"
-        )
+        if isinstance(technologies, dict):
+            parts = []
+            if technologies.get("backend"):
+                parts.append("Backend: " + ", ".join(technologies["backend"]))
+            if technologies.get("frontend"):
+                parts.append("Frontend: " + ", ".join(technologies["frontend"]))
+            if technologies.get("quality"):
+                parts.append("Quality: " + ", ".join(technologies["quality"]))
+            stack_line = (
+                " | ".join(parts) if parts else "<!-- ex: Backend: Python, Django -->"
+            )
+        else:
+            stack_line = "<!-- ex: Backend: Python, Django | Frontend: React -->"
         content = CLAUDE_MD_TEMPLATE.format(
             name=project_name,
             stack_line=stack_line,
@@ -276,7 +284,7 @@ def check_documentation(directory, project_name, technologies):
         )
         with open(claude_path, "w") as f:
             f.write(content)
-        print("  📄  CLAUDE.md criado com stack e seção de qualidade")
+        print("  📄  CLAUDE.md criado com stack categorizado e seção de qualidade")
 
     else:
         # Atualiza CLAUDE.md existente se faltar a seção de qualidade
@@ -402,35 +410,71 @@ def main():
             print()
             technologies = detect_project_technologies(directory)
 
-            if technologies:
+            if technologies and any(
+                technologies.get(k) for k in ("backend", "frontend", "quality")
+            ):
                 print()
                 print("  ✅  Tecnologias detectadas:")
-                for t in technologies:
-                    print(f"     • {t}")
+                for cat, label in (
+                    ("backend", "Backend"),
+                    ("frontend", "Frontend"),
+                    ("quality", "Quality"),
+                ):
+                    items = technologies.get(cat, [])
+                    if items:
+                        print(f"     {label}: {', '.join(items)}")
                 print()
                 try:
                     confirm = input(
-                        "  Confirma? [Enter=sim] ou edite (separe por vírgula): "
+                        "  Confirma? [Enter=sim] ou edite (B/F/Q separados por ; ): "
                     ).strip()
                 except EOFError:
                     confirm = ""
 
-                if confirm and confirm.lower() not in ("s", "sim", "y", "yes"):
-                    # Usuário digitou algo diferente de confirmação — usar como lista
-                    custom = [t.strip() for t in confirm.split(",") if t.strip()]
-                    if custom:
-                        technologies = custom
+                if confirm and confirm.lower() not in ("s", "sim", "y", "yes", ""):
+                    # Formato esperado: "Python, Django; React; ruff, pytest"
+                    parts = [p.strip() for p in confirm.split(";")]
+                    technologies = {
+                        "backend": [t.strip() for t in parts[0].split(",") if t.strip()]
+                        if len(parts) > 0
+                        else [],
+                        "frontend": [
+                            t.strip() for t in parts[1].split(",") if t.strip()
+                        ]
+                        if len(parts) > 1
+                        else [],
+                        "quality": [t.strip() for t in parts[2].split(",") if t.strip()]
+                        if len(parts) > 2
+                        else [],
+                    }
             else:
                 print()
                 print("  ⚠️  Não foi possível detectar tecnologias automaticamente.")
+                print("  Formato: Backend; Frontend; Quality (separe por ; )")
+                print("  Ex: Python, Django, SQLite; HTML/CSS; ruff, pytest")
                 try:
-                    manual = input(
-                        "  Informe manualmente (vírgula) ou Enter para pular: "
-                    ).strip()
+                    manual = input("  Informe ou Enter para pular: ").strip()
                 except EOFError:
                     manual = ""
                 if manual:
-                    technologies = [t.strip() for t in manual.split(",") if t.strip()]
+                    parts = [p.strip() for p in manual.split(";")]
+                    technologies = {
+                        "backend": [t.strip() for t in parts[0].split(",") if t.strip()]
+                        if len(parts) > 0
+                        else [],
+                        "frontend": [
+                            t.strip() for t in parts[1].split(",") if t.strip()
+                        ]
+                        if len(parts) > 1
+                        else [],
+                        "quality": [t.strip() for t in parts[2].split(",") if t.strip()]
+                        if len(parts) > 2
+                        else [],
+                    }
+
+    # garante estrutura correta
+    if not isinstance(technologies, dict):
+        technologies = {"backend": [], "frontend": [], "quality": []}
 
     # ── Cria o projeto ───────────────────────────────────────────────────────
     project = Project.objects.create(
@@ -445,8 +489,14 @@ def main():
     print(f"✅  Projeto criado: {project.name}")
     print(f"   Apelido:   {project.nickname}")
     print(f"   Diretório: {directory}")
-    if technologies:
-        print(f"   Tecnologias: {', '.join(technologies)}")
+    if any(technologies.get(k) for k in ("backend", "frontend", "quality")):
+        for cat, label in (
+            ("backend", "Backend"),
+            ("frontend", "Frontend"),
+            ("quality", "Quality"),
+        ):
+            if technologies.get(cat):
+                print(f"   {label}: {', '.join(technologies[cat])}")
 
     # Verifica e configura padrão de qualidade + documentação
     if os.path.isdir(directory):
