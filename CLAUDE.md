@@ -45,10 +45,15 @@ devtracker web      — verifica se servidor está ativo, inicia se necessário,
 
 ### Gráfico de pizza (donut)
 - Canvas 240×240, centro cx=cy=120, raio externo r=100, raio interno ri=58
-- Cada fatia é um **setor anular** (`arc` externo + `arc` interno invertido) — nunca `moveTo(centro)`
+- Cada fatia é um **setor anular** (`arc` externo + `arc` interno invertido) — nunca `moveTo(centro)` no desenho da fatia
 - Efeito hover: fatia desliza 14px para fora via `requestAnimationFrame` (ease-out, fator 0.18/frame)
 - Bug clássico tratado: última fatia que cruza 0°/360° usa `en>sn ? (norm>=sn&&norm<en) : (norm>=sn||norm<en)`
-- Não usar `moveTo(cx, cy)` — causa o bug visual de "centro preso" na animação
+
+#### Buraco central (donut hole)
+- **Não usar** um único `arc(cx, cy, ri, 0, 2π)` para todas as fatias — quando uma fatia está offset, seu arco interno fica em `(cx+ox, cy+oy, ri)`, mas o buraco estaria em `(cx, cy, ri)`: dois círculos de mesmo raio com centros diferentes criam borda interna distorcida/não-circular
+- **Solução correta:** para múltiplas fatias, desenhar um **setor de buraco por fatia** (`moveTo(cx+ox,cy+oy)` + `arc(cx+ox,cy+oy, ri, s.start, s.end)` + `closePath()`), cada um centrado no próprio offset da fatia
+- Os setores juntos cobrem o círculo interno inteiro sem gaps (ri=58 >> EXPLODE=14)
+- Para fatia única: círculo completo de buraco acompanha o offset normalmente
 
 ### Página de projetos (`/projects/`)
 - Ordenada por sessão mais recente: `annotate(last_worked=Max("sessions__started_at")).order_by(F("last_worked").desc(nulls_last=True))`
