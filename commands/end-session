@@ -4,13 +4,41 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import django_setup, fmt_time, generate_session_summary
+from _lib import check_inactivity, django_setup, fmt_time, generate_session_summary
 
 django_setup()
 
-from django.utils import timezone
+from datetime import datetime
 
 from tracker.models import Event, Session
+
+
+def resolve_end_time(session):
+    """Determina horário de encerramento.
+
+    Se a última atividade de arquivo foi há mais de 1h, pergunta ao usuário
+    se quer usar esse horário em vez de "agora".
+    """
+    now = datetime.now()
+    suggested, last_activity = check_inactivity(session, threshold_hours=1)
+
+    if suggested is None:
+        return now
+
+    last_str = last_activity.strftime("%d/%m às %H:%M")
+    gap_h = (now - last_activity).total_seconds() / 3600
+    gap_str = f"{gap_h:.0f}h" if gap_h >= 1 else f"{gap_h * 60:.0f}min"
+
+    print(f"\n⚠️   Última atividade de código detectada: {last_str} (há {gap_str})")
+    print(f"   🕐 Horário atual: {now.strftime('%H:%M')}")
+    try:
+        resp = input(f"   Encerrar sessão em {last_str}? [S/n] ").strip().lower()
+        if resp in ("", "s", "sim", "y", "yes"):
+            return last_activity
+    except EOFError:
+        return last_activity
+
+    return now
 
 
 def main():
@@ -42,14 +70,16 @@ def main():
         print(f'❌  Sessão ativa é do projeto "{active}", não "{given}"')
         sys.exit(1)
 
-    session.ended_at = timezone.now()
+    end_time = resolve_end_time(session)
+
+    session.ended_at = end_time
     if args.notes:
         session.notes = args.notes
     session.save()
     Event.objects.create(session=session, event_type="session_end")
 
-    start = timezone.localtime(session.started_at).strftime("%H:%M")
-    end = timezone.localtime(session.ended_at).strftime("%H:%M")
+    start = session.started_at.strftime("%H:%M")
+    end = end_time.strftime("%H:%M")
     total = fmt_time(session.total_seconds)
     total_proj = fmt_time(session.project.total_seconds)
 

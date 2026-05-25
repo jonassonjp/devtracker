@@ -54,6 +54,19 @@ devtracker web      — verifica se servidor está ativo, inicia se necessário,
 - Ordenada por sessão mais recente: `annotate(last_worked=Max("sessions__started_at")).order_by(F("last_worked").desc(nulls_last=True))`
 - Projetos sem sessão ficam no final (`nulls_last=True`)
 
+## Detecção de inatividade (sessões órfãs / gap suspeito)
+
+Dois momentos de disparo, limiar de **1 hora**:
+
+1. **`start-session`** — ao encontrar sessão anterior sem encerramento, chama `check_inactivity()`. Se última atividade de arquivo foi há ≥ 1h, pergunta se usa esse horário como `ended_at`.
+2. **`end-session`** — antes de encerrar, chama `check_inactivity()`. Mesmo comportamento.
+
+Implementado em `commands/_lib.py`:
+- `last_real_activity(path)` — varre o projeto por `os.walk`, pega maior `mtime` de arquivos com extensão em `_SOURCE_EXTENSIONS`, ignora `_IGNORE_DIRS` (`.git`, `node_modules`, `.venv`, `build`, etc.)
+- `check_inactivity(session, threshold_hours=1)` — retorna `(suggested_end, last_activity)`. `suggested_end` é `None` se o gap < limiar, se não há sinal, ou se `last_activity <= session.started_at`.
+
+Sem dependência de git log — o sinal é exclusivamente o `mtime` dos arquivos de código.
+
 ## Fuso horário
 `USE_TZ = False` em `settings.py` — datetimes salvos no horário local do sistema (America/Fortaleza, UTC-3).
 Não usar `timezone.localtime()`, `timezone.localdate()` ou `timezone.make_aware()` — usar `datetime.now()`, `date.today()` e `datetime.combine()` diretamente.

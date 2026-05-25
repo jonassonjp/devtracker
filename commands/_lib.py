@@ -4,6 +4,124 @@ import subprocess
 import sys
 from datetime import datetime
 
+# ---------------------------------------------------------------------------
+# Detecção de última atividade real por mtime de arquivos de código
+# ---------------------------------------------------------------------------
+
+_SOURCE_EXTENSIONS = {
+    ".py",
+    ".js",
+    ".ts",
+    ".jsx",
+    ".tsx",
+    ".html",
+    ".css",
+    ".scss",
+    ".sass",
+    ".less",
+    ".java",
+    ".go",
+    ".rs",
+    ".rb",
+    ".php",
+    ".kt",
+    ".swift",
+    ".dart",
+    ".c",
+    ".cpp",
+    ".h",
+    ".hpp",
+    ".cs",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".sql",
+    ".sh",
+    ".bash",
+    ".vue",
+    ".svelte",
+    ".md",
+}
+
+_IGNORE_DIRS = {
+    ".git",
+    "__pycache__",
+    "node_modules",
+    ".venv",
+    "venv",
+    "env",
+    "dist",
+    "build",
+    ".next",
+    ".nuxt",
+    "target",
+    "out",
+    ".idea",
+    ".vscode",
+    "coverage",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+}
+
+
+def last_real_activity(project_path):
+    """Retorna datetime da última modificação de arquivo de código no projeto.
+    Exclui dirs de dependências/build. Retorna None se não encontrar nada.
+    """
+    if not project_path or not os.path.isdir(project_path):
+        return None
+
+    latest_mtime = None
+
+    for root, dirs, files in os.walk(project_path):
+        dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS and not d.startswith(".")]
+        for fname in files:
+            if fname.endswith((".pyc", ".lock", ".log")):
+                continue
+            ext = os.path.splitext(fname)[1].lower()
+            if ext not in _SOURCE_EXTENSIONS:
+                continue
+            try:
+                mtime = os.path.getmtime(os.path.join(root, fname))
+                if latest_mtime is None or mtime > latest_mtime:
+                    latest_mtime = mtime
+            except OSError:
+                pass
+
+    return datetime.fromtimestamp(latest_mtime) if latest_mtime else None
+
+
+def check_inactivity(session, threshold_hours=1):
+    """Verifica se há gap suspeito entre a última atividade e agora.
+
+    Retorna (suggested_end, last_activity) onde suggested_end é None
+    se não há necessidade de correção (gap < threshold ou sem sinal).
+    """
+    now = datetime.now()
+    last_activity = last_real_activity(
+        session.project.path if session.project.path else None
+    )
+
+    if last_activity is None:
+        return None, None
+
+    # Ignora atividade anterior ao início da sessão (arquivos antigos)
+    if last_activity <= session.started_at:
+        return None, None
+
+    # Atividade futura = problema de relógio, ignora
+    if last_activity > now:
+        return None, None
+
+    gap_hours = (now - last_activity).total_seconds() / 3600
+    if gap_hours >= threshold_hours:
+        return last_activity, last_activity
+
+    return None, last_activity
+
+
 _COMMANDS_DIR = os.path.dirname(os.path.abspath(__file__))
 _BASE_DIR = os.path.dirname(_COMMANDS_DIR)
 
@@ -127,10 +245,8 @@ def generate_session_summary(project_path, started_at, ended_at):
                 text=True,
             )
             if check.returncode == 0:
-                from django.utils import timezone as tz
-
-                after = tz.localtime(started_at).strftime("%Y-%m-%dT%H:%M:%S")
-                before = tz.localtime(ended_at).strftime("%Y-%m-%dT%H:%M:%S")
+                after = started_at.strftime("%Y-%m-%dT%H:%M:%S")
+                before = ended_at.strftime("%Y-%m-%dT%H:%M:%S")
                 result = subprocess.run(
                     [
                         "git",

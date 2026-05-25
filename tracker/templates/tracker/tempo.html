@@ -1,0 +1,110 @@
+{% extends "tracker/base.html" %}
+{% block title %}Tempo — DevTracker{% endblock %}
+{% block nav_tempo %}active{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div class="page-title">Tempo</div>
+  <div class="page-sub">Visão geral do tempo de desenvolvimento</div>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="card-label">Hoje</div><div class="card-value" id="t-today">—</div><div class="card-sub">tempo útil</div></div>
+  <div class="card"><div class="card-label">Esta semana</div><div class="card-value" id="t-week">—</div><div class="card-sub">últimos 7 dias</div></div>
+  <div class="card"><div class="card-label">Este mês</div><div class="card-value" id="t-month">—</div><div class="card-sub">mês atual</div></div>
+  <div class="card"><div class="card-label">Total</div><div class="card-value" id="t-total">—</div><div class="card-sub">tempo registrado</div></div>
+</div>
+
+<div class="grid-2">
+  <div class="section">
+    <div class="section-title">Últimas 12 semanas</div>
+    <div class="bar-chart" id="weekly-chart"></div>
+  </div>
+  <div class="section">
+    <div class="section-title">Por dia da semana</div>
+    <div class="bar-chart" id="weekday-chart"></div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Por projeto</div>
+  <div class="bar-list" id="proj-bars"></div>
+</div>
+
+<div class="section">
+  <div class="section-title">Sessões recentes</div>
+  <div class="session-list" id="session-list"></div>
+</div>
+
+<style>
+.bar-chart{display:flex;flex-direction:column;gap:10px}
+.bc-row{display:flex;align-items:center;gap:10px}
+.bc-label{font-size:11px;font-family:var(--mono);color:var(--text3);min-width:36px;text-align:right;flex-shrink:0}
+.bc-track{flex:1;height:10px;background:var(--bg3);border-radius:5px;overflow:hidden}
+.bc-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .7s cubic-bezier(.4,0,.2,1)}
+.bc-time{font-size:11px;font-family:var(--mono);color:var(--text2);min-width:52px;flex-shrink:0}
+</style>
+
+{% endblock %}
+{% block scripts %}<script>
+const todaySecs={{today_seconds}},weekSecs={{week_seconds}},monthSecs={{month_seconds}},allSecs={{all_seconds}};
+const weeklyData={{weekly_data|safe}},weekdayData={{weekday_data|safe}},byProject={{by_project|safe}};
+const recentSessions={{sessions_json|safe}};
+
+function fmt(s){if(!s)return'0m';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);if(h>0)return h+'h'+(m>0?' '+m+'m':'');return m+'m';}
+
+document.getElementById('t-today').textContent=fmt(todaySecs);
+document.getElementById('t-week').textContent=fmt(weekSecs);
+document.getElementById('t-month').textContent=fmt(monthSecs);
+document.getElementById('t-total').textContent=fmt(allSecs);
+
+function barChart(containerId,data,keyLabel,keySecs,color){
+  const el=document.getElementById(containerId);
+  const max=Math.max(...data.map(d=>d[keySecs]),1);
+  el.innerHTML=data.map(d=>{
+    const w=Math.round(d[keySecs]/max*100);
+    const fill=color?`background:${color}`:'';
+    return `<div class="bc-row">
+      <div class="bc-label">${d[keyLabel]}</div>
+      <div class="bc-track"><div class="bc-fill" style="width:0%;${fill}" data-w="${w}"></div></div>
+      <div class="bc-time">${fmt(d[keySecs])}</div>
+    </div>`;
+  }).join('');
+  // Anima após render
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    el.querySelectorAll('.bc-fill').forEach(f=>f.style.width=f.dataset.w+'%');
+  }));
+}
+
+barChart('weekly-chart',weeklyData,'label','seconds',null);
+barChart('weekday-chart',weekdayData,'name','seconds',null);
+
+// Por projeto — usa a cor de cada projeto
+const projEl=document.getElementById('proj-bars');
+const maxP=Math.max(...byProject.map(p=>p.seconds),1);
+projEl.innerHTML=byProject.map(p=>{
+  const w=Math.round(p.seconds/maxP*100);
+  return `<div class="bar-item">
+    <div class="bar-name" style="color:${p.color}">${p.name}</div>
+    <div class="bar-track"><div class="bar-fill" style="width:0%;background:${p.color}" data-w="${w}"></div></div>
+    <div class="bar-time">${fmt(p.seconds)}</div>
+  </div>`;
+}).join('');
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  projEl.querySelectorAll('.bar-fill').forEach(f=>f.style.width=f.dataset.w+'%');
+}));
+
+// Sessões recentes
+const sessEl=document.getElementById('session-list');
+sessEl.innerHTML=recentSessions.map(s=>`
+  <div class="session-item">
+    <div class="session-dot" style="background:${s.color}"></div>
+    <div class="session-project"><a href="/projects/${s.slug}/" style="color:inherit">${s.project}</a></div>
+    <div class="session-date">${s.date}</div>
+    <div style="display:flex;gap:6px;align-items:center">
+      ${s.coding?`<span class="tag tag-code">código ${fmt(s.coding)}</span>`:''}
+      ${s.testing?`<span class="tag tag-test">teste ${fmt(s.testing)}</span>`:''}
+    </div>
+    <div class="session-dur">${fmt(s.useful)}</div>
+  </div>
+`).join('');
+</script>{% endblock %}

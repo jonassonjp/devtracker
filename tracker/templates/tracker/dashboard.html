@@ -5,9 +5,9 @@
 <div class="page-header"><div class="page-title">Dashboard</div><div class="page-sub">Visão geral da sua atividade de desenvolvimento</div></div>
 <div class="cards">
   <a class="card card-link" href="/projects/"><div class="card-label">Projetos</div><div class="card-value">{{ projects.count }}</div><div class="card-sub">ativos</div></a>
-  <div class="card"><div class="card-label">Hoje</div><div class="card-value" id="today-val">—</div><div class="card-sub">tempo útil</div></div>
-  <div class="card"><div class="card-label">Esta semana</div><div class="card-value" id="week-val">—</div><div class="card-sub">últimos 7 dias</div></div>
-  <div class="card"><div class="card-label">Total</div><div class="card-value" id="total-val">—</div><div class="card-sub">tempo registrado</div></div>
+  <a class="card card-link" href="/tempo/"><div class="card-label">Hoje</div><div class="card-value" id="today-val">—</div><div class="card-sub">tempo útil</div></a>
+  <a class="card card-link" href="/tempo/"><div class="card-label">Esta semana</div><div class="card-value" id="week-val">—</div><div class="card-sub">últimos 7 dias</div></a>
+  <a class="card card-link" href="/tempo/"><div class="card-label">Total</div><div class="card-value" id="total-val">—</div><div class="card-sub">tempo registrado</div></a>
 </div>
 <div class="section">
   <div class="section-title">Atividade — últimos 12 meses</div>
@@ -143,9 +143,10 @@ if(pd.length){
         // Setor único: círculo completo deslocado
         ctx.arc(cx+ox,cy+oy,r,0,2*Math.PI);
       } else {
-        // Setor anular: arco externo → arco interno invertido (sem passar pelo centro)
+        // Setor anular: arco externo (offset) → arco interno ancorado no centro
+        // Arco interno SEMPRE em (cx,cy) para coincidir com o buraco central
         ctx.arc(cx+ox,cy+oy,r,s.start,s.end);
-        ctx.arc(cx+ox,cy+oy,ri,s.end,s.start,true);
+        ctx.arc(cx,cy,ri,s.end,s.start,true);
         ctx.closePath();
       }
       ctx.fillStyle=s.color;ctx.fill();

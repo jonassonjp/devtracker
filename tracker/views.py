@@ -210,6 +210,91 @@ def projects_list(request):
     )
 
 
+def time_stats(request):
+    today = date.today()
+    sessions = Session.objects.filter(ended_at__isnull=False).select_related("project")
+
+    day_start = datetime.combine(today, time.min)
+    month_start = datetime.combine(today.replace(day=1), time.min)
+
+    today_secs = sum(
+        s.useful_seconds for s in sessions.filter(started_at__gte=day_start)
+    )
+    week_secs = sum(
+        s.useful_seconds
+        for s in sessions.filter(started_at__gte=day_start - timedelta(days=6))
+    )
+    month_secs = sum(
+        s.useful_seconds for s in sessions.filter(started_at__gte=month_start)
+    )
+    all_secs = sum(s.useful_seconds for s in sessions)
+
+    # Últimas 12 semanas
+    weekly = []
+    for i in range(11, -1, -1):
+        w_end = day_start - timedelta(days=7 * i)
+        w_start = w_end - timedelta(days=7)
+        secs = sum(
+            s.useful_seconds
+            for s in sessions.filter(started_at__gte=w_start, started_at__lt=w_end)
+        )
+        label = (today - timedelta(days=7 * i + 3)).strftime("%d/%m")
+        weekly.append({"label": label, "seconds": secs})
+
+    # Por dia da semana
+    wd_secs = [0] * 7
+    for s in sessions:
+        wd_secs[s.started_at.weekday()] += s.useful_seconds
+    weekdays = [
+        {"name": n, "seconds": wd_secs[i]}
+        for i, n in enumerate(["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"])
+    ]
+
+    # Por projeto
+    proj_totals: dict = {}
+    for s in sessions:
+        slug = s.project.slug
+        if slug not in proj_totals:
+            proj_totals[slug] = {
+                "name": s.project.name,
+                "color": s.project.color,
+                "seconds": 0,
+            }
+        proj_totals[slug]["seconds"] += s.useful_seconds
+    by_project = sorted(proj_totals.values(), key=lambda x: -x["seconds"])
+
+    recent = sessions.order_by("-started_at")[:30]
+    sessions_json = json.dumps(
+        [
+            {
+                "project": s.project.name,
+                "slug": s.project.slug,
+                "color": s.project.color,
+                "date": s.started_at.strftime("%d/%m %H:%M"),
+                "useful": s.useful_seconds,
+                "coding": s.coding_seconds,
+                "testing": s.testing_seconds,
+            }
+            for s in recent
+        ]
+    )
+
+    return render(
+        request,
+        "tracker/tempo.html",
+        {
+            "today_seconds": today_secs,
+            "week_seconds": week_secs,
+            "month_seconds": month_secs,
+            "all_seconds": all_secs,
+            "weekly_data": json.dumps(weekly),
+            "weekday_data": json.dumps(weekdays),
+            "by_project": json.dumps(by_project),
+            "sessions_json": sessions_json,
+        },
+    )
+
+
 @csrf_exempt
 def api_new_project(request):
     if request.method != "POST":

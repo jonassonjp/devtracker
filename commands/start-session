@@ -4,23 +4,41 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import django_setup, open_pycharm
+from _lib import check_inactivity, django_setup, open_pycharm
 
 django_setup()
 
-from datetime import datetime, time
-
-from django.utils import timezone
+from datetime import datetime
 
 from tracker.models import Event, Project, Session
 
 
-def auto_close_time(session):
-    today = timezone.localdate()
-    started = timezone.localtime(session.started_at).date()
-    if started < today:
-        return timezone.make_aware(datetime.combine(started, time(23, 59, 0)))
-    return timezone.now()
+def resolve_orphan_end_time(session):
+    """Determina o horário correto para fechar uma sessão órfã.
+
+    Se a última atividade de arquivo foi há mais de 1h, pergunta ao usuário
+    se quer usar esse horário. Caso contrário, encerra agora.
+    """
+    now = datetime.now()
+    suggested, last_activity = check_inactivity(session, threshold_hours=1)
+
+    if suggested is None:
+        return now
+
+    last_str = last_activity.strftime("%d/%m às %H:%M")
+    gap_h = (now - last_activity).total_seconds() / 3600
+    gap_str = f"{gap_h:.0f}h" if gap_h >= 1 else f"{gap_h * 60:.0f}min"
+
+    print(f"\n   📂 Última atividade de código: {last_str} (há {gap_str})")
+    print(f"   🕐 Horário atual: {now.strftime('%H:%M')}")
+    try:
+        resp = input(f"   Encerrar sessão em {last_str}? [S/n] ").strip().lower()
+        if resp in ("", "s", "sim", "y", "yes"):
+            return last_activity
+    except EOFError:
+        return last_activity
+
+    return now
 
 
 def main():
@@ -39,17 +57,19 @@ def main():
 
     auto_closed = []
     for s in Session.objects.filter(ended_at__isnull=True):
-        s.ended_at = auto_close_time(s)
+        print(f"⚠️   Sessão anterior sem encerramento: {s.project.name}")
+        end_time = resolve_orphan_end_time(s)
+        s.ended_at = end_time
         s.auto_closed = True
         s.save()
         Event.objects.create(
             session=s, event_type="session_end", metadata={"auto_closed": True}
         )
-        dt = timezone.localtime(s.ended_at).strftime("%d/%m às %H:%M")
-        auto_closed.append(f"{s.project.name} ({dt})")
+        dt = end_time.strftime("%d/%m às %H:%M")
+        auto_closed.append(f"{s.project.name} (encerrada {dt})")
 
     if auto_closed:
-        print(f"⚠️   Sessão anterior encerrada: {', '.join(auto_closed)}")
+        print(f"✅  {', '.join(auto_closed)}")
 
     session = Session.objects.create(project=project)
     Event.objects.create(session=session, event_type="session_start")
