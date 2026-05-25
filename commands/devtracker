@@ -26,6 +26,7 @@ show_help() {
   echo -e "  ${CYAN}devtracker list  ${RESET}             Lista projetos cadastrados"
   echo -e "  ${CYAN}devtracker reset  [apelido]${RESET}   Apaga dados (cuidado!)"
   echo -e "  ${CYAN}devtracker web   ${RESET}             Abre dashboard no browser"
+  echo -e "  ${CYAN}devtracker scan-tech [apelido]${RESET} Escaneia e atualiza tecnologias"
   echo ""
   echo -e "${BOLD}OPÇÕES${RESET}"
   echo -e "  ${YELLOW}devtracker help${RESET}              Mostra esta ajuda"
@@ -66,6 +67,9 @@ case "$CMD" in
     ;;
   reset|reset-data)
     exec reset-data "${@:2}"
+    ;;
+  scan-tech|scan-technologies)
+    exec scan-technologies "${@:2}"
     ;;
   web)
     URL="http://localhost:7000"

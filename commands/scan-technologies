@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""
+scan-technologies — vasculha as tecnologias de um projeto já cadastrado
+e atualiza o banco de dados com os resultados.
+
+Uso:
+    devtracker scan-tech <apelido>     # escaneia projeto pelo apelido
+    devtracker scan-tech               # menu interativo para escolher projeto
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _lib import detect_project_technologies, django_setup
+
+django_setup()
+
+from tracker.models import Project
+
+
+def _show_techs(techs: dict) -> None:
+    for cat, label in (
+        ("backend", "Backend"),
+        ("frontend", "Frontend"),
+        ("quality", "Quality"),
+    ):
+        items = techs.get(cat, [])
+        if items:
+            print(f"     {label}: {', '.join(items)}")
+
+
+def _techs_empty(techs) -> bool:
+    if not isinstance(techs, dict):
+        return True
+    return not any(techs.get(k) for k in ("backend", "frontend", "quality"))
+
+
+def scan_project(project: Project) -> None:
+    print()
+    print(f"⬡  Escaneando: {project.name}")
+    print(f"   Diretório: {project.path}")
+    print("━" * 42)
+
+    if not project.path or not os.path.isdir(project.path):
+        print(f"❌  Diretório não encontrado: {project.path!r}")
+        print("    Atualize o caminho do projeto antes de escanear.")
+        sys.exit(1)
+
+    # Mostra tecnologias atuais
+    current = project.technologies
+    if not _techs_empty(current):
+        print()
+        print("  📋  Tecnologias atuais no banco:")
+        _show_techs(current)
+
+    # Faz a varredura
+    print()
+    techs = detect_project_technologies(project.path)
+
+    if _techs_empty(techs):
+        print()
+        print("  ⚠️   Não foi possível detectar tecnologias automaticamente.")
+        print("  Informe manualmente no formato: Backend; Frontend; Quality")
+        print("  Ex: Python, Django; HTML/CSS; ruff, pytest")
+        try:
+            manual = input("  Informe ou Enter para cancelar: ").strip()
+        except EOFError:
+            manual = ""
+        if not manual:
+            print("  ℹ️   Nenhuma alteração.")
+            return
+        parts = [p.strip() for p in manual.split(";")]
+        techs = {
+            "backend": [t.strip() for t in parts[0].split(",") if t.strip()]
+            if len(parts) > 0
+            else [],
+            "frontend": [t.strip() for t in parts[1].split(",") if t.strip()]
+            if len(parts) > 1
+            else [],
+            "quality": [t.strip() for t in parts[2].split(",") if t.strip()]
+            if len(parts) > 2
+            else [],
+        }
+
+    # Apresenta resultado
+    print()
+    print("  ✅  Tecnologias detectadas:")
+    _show_techs(techs)
+
+    # Confirmação com possibilidade de edição
+    print()
+    print("  Confirma? [Enter=sim] ou edite (Backend; Frontend; Quality):")
+    try:
+        confirm = input("  > ").strip()
+    except EOFError:
+        confirm = ""
+
+    if confirm and confirm.lower() not in ("s", "sim", "y", "yes"):
+        parts = [p.strip() for p in confirm.split(";")]
+        techs = {
+            "backend": [t.strip() for t in parts[0].split(",") if t.strip()]
+            if len(parts) > 0
+            else [],
+            "frontend": [t.strip() for t in parts[1].split(",") if t.strip()]
+            if len(parts) > 1
+            else [],
+            "quality": [t.strip() for t in parts[2].split(",") if t.strip()]
+            if len(parts) > 2
+            else [],
+        }
+        print()
+        print("  📝  Tecnologias ajustadas:")
+        _show_techs(techs)
+
+    # Salva no banco
+    project.technologies = techs
+    project.save()
+    print()
+    print(f"  ✅  Banco atualizado para: {project.name}")
+
+
+def interactive_menu() -> Project:
+    projects = list(Project.objects.order_by("name"))
+    if not projects:
+        print("ℹ️   Nenhum projeto cadastrado.")
+        sys.exit(0)
+
+    print()
+    print("⬡  DevTracker — escanear tecnologias")
+    print("━" * 38)
+    for i, p in enumerate(projects, 1):
+        status = "✓" if not _techs_empty(p.technologies) else "·"
+        print(f"  {i}. [{status}] {p.name}")
+    print("  0. Sair")
+    print("━" * 38)
+
+    try:
+        raw = input("Escolha o projeto: ").strip()
+    except EOFError:
+        sys.exit(0)
+
+    if raw == "0":
+        sys.exit(0)
+
+    try:
+        idx = int(raw) - 1
+        if idx < 0 or idx >= len(projects):
+            raise ValueError
+    except ValueError:
+        print("❌  Opção inválida.")
+        sys.exit(1)
+
+    return projects[idx]
+
+
+def main():
+    if len(sys.argv) > 1:
+        nickname = sys.argv[1]
+        try:
+            project = Project.objects.get(nickname=nickname)
+        except Project.DoesNotExist:
+            try:
+                project = Project.objects.get(slug=nickname)
+            except Project.DoesNotExist:
+                print(f"❌  Projeto não encontrado: {nickname!r}")
+                print("    Use: devtracker scan-tech  (sem argumento para listar)")
+                sys.exit(1)
+        scan_project(project)
+    else:
+        project = interactive_menu()
+        scan_project(project)
+
+
+if __name__ == "__main__":
+    main()
