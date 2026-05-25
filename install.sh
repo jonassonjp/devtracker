@@ -9,8 +9,17 @@ echo ""; echo "⬡  DevTracker — Instalação"; echo "━━━━━━━━
 echo "📦  Instalando dependências Python..."
 python3 -m venv "$VENV_DIR"
 "$VENV_DIR/bin/pip" install --quiet --upgrade pip
-"$VENV_DIR/bin/pip" install --quiet django
-echo "   ✓ Django instalado"
+"$VENV_DIR/bin/pip" install --quiet django anthropic python-dotenv
+echo "   ✓ Django, anthropic e python-dotenv instalados"
+
+echo "🔑  Configurando .env..."
+if [[ ! -f "$DEVTRACKER_DIR/.env" ]]; then
+  cp "$DEVTRACKER_DIR/.env.example" "$DEVTRACKER_DIR/.env"
+  echo "   ✓ .env criado a partir de .env.example"
+  echo "   ⚠️  Edite $DEVTRACKER_DIR/.env e adicione sua ANTHROPIC_API_KEY"
+else
+  echo "   ✓ .env já existe"
+fi
 
 echo "🗄️   Configurando banco..."
 cd "$DEVTRACKER_DIR"
@@ -39,6 +48,22 @@ exec "$DEVTRACKER_DIR/commands/run-server" "\$@"
 WRAPPER
 chmod +x "$BIN_DIR/run-server"
 echo "   ✓ run-server"
+
+# claude-dev — script bash
+cat > "$BIN_DIR/claude-dev" << WRAPPER
+#!/usr/bin/env bash
+exec "$DEVTRACKER_DIR/commands/claude-dev" "\$@"
+WRAPPER
+chmod +x "$BIN_DIR/claude-dev"
+echo "   ✓ claude-dev"
+
+# devtracker — hub central com help e aliases
+cat > "$BIN_DIR/devtracker" << WRAPPER
+#!/usr/bin/env bash
+exec "$DEVTRACKER_DIR/commands/devtracker" "\$@"
+WRAPPER
+chmod +x "$BIN_DIR/devtracker"
+echo "   ✓ devtracker"
 
 [[ ":$PATH:" != *":$BIN_DIR:"* ]] && echo -e "\n⚠️   Adicione ao ~/.bashrc:\n   export PATH=\"\$HOME/.local/bin:\$PATH\"\n   Depois: source ~/.bashrc"
 

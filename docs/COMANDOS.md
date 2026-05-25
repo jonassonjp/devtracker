@@ -4,16 +4,43 @@ Os comandos gravam diretamente no banco de dados SQLite via Django ORM — **sem
 
 ---
 
-## new-project
+## devtracker (hub central)
+
+Ponto de entrada único para todos os comandos. Sempre que bater dúvida, rode `devtracker` para ver a ajuda.
+
+```bash
+devtracker            # exibe ajuda
+devtracker help       # idem
+devtracker --help     # idem
+```
+
+---
+
+## devtracker dev
+
+Fluxo completo de trabalho: inicia a sessão, abre o Claude Code e encerra a sessão automaticamente ao sair.
+
+```bash
+devtracker dev <apelido>
+```
+
+**Equivalente a:**
+1. `devtracker start <apelido>`
+2. `claude` (Claude Code)
+3. `devtracker end <apelido>` — executado automaticamente ao fechar o Claude
+
+---
+
+## devtracker new
 
 Cadastra um novo projeto. Executa uma única vez por projeto.
 
 ```bash
 # Com parâmetros
-new-project --name "Nome do Projeto" --nickname apelido --dir ~/workspace/pasta
+devtracker new --name "Nome do Projeto" --nickname apelido --dir ~/workspace/pasta
 
 # Sem parâmetros — modo interativo (pergunta tudo)
-new-project
+devtracker new
 ```
 
 **Parâmetros:**
@@ -33,19 +60,19 @@ new-project
 **Exemplos:**
 
 ```bash
-new-project --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
-new-project --name "Site Pessoal"          # apelido derivado: site-pessoal
-new-project                                # modo interativo
+devtracker new --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
+devtracker new --name "Site Pessoal"   # apelido derivado: site-pessoal
+devtracker new                         # modo interativo
 ```
 
 ---
 
-## start-session
+## devtracker start
 
 Inicia uma sessão de trabalho e abre o PyCharm no diretório do projeto.
 
 ```bash
-start-session <apelido>
+devtracker start <apelido>
 ```
 
 **Comportamento:**
@@ -58,25 +85,29 @@ start-session <apelido>
 **Exemplo:**
 
 ```bash
-start-session minhaapi
+devtracker start minhaapi
 ```
 
 ---
 
-## end-session
+## devtracker end
 
-Encerra a sessão ativa e exibe o resumo.
+Encerra a sessão ativa, exibe o resumo, gera resumo via IA e faz backup automático.
 
 ```bash
-end-session                  # encerra o que estiver ativo
-end-session <apelido>        # encerra e valida que é o projeto esperado
-end-session --notes "texto"  # adiciona anotação à sessão
+devtracker end                   # encerra o que estiver ativo
+devtracker end <apelido>         # encerra e valida que é o projeto esperado
+devtracker end --notes "texto"   # adiciona anotação à sessão
+devtracker end --summarize       # força geração de resumo via git + IA
+devtracker end --no-summarize    # pula o resumo sem perguntar
 ```
 
 **Comportamento:**
 - Sem parâmetro: encerra qualquer sessão ativa
 - Com apelido: encerra somente se a sessão ativa for desse projeto; caso contrário, exibe erro
 - Sem sessão ativa: exibe informação e sai normalmente (sem erro)
+- Ao encerrar: faz `git add db.sqlite3 && git commit && git push` automaticamente
+- Se `ANTHROPIC_API_KEY` estiver configurada: gera resumo da sessão via Claude (lê mensagens do Claude Code + commits do período)
 
 **Exemplo de saída:**
 
@@ -91,38 +122,68 @@ end-session --notes "texto"  # adiciona anotação à sessão
 
 ---
 
-## run-server
+## devtracker server
 
-Abre o dashboard web com o histórico de todos os projetos.
+Registra que o servidor de desenvolvimento está rodando — entra em **modo teste**. O tempo a partir daqui é contabilizado como "tempo testando", não "tempo codando".
 
 ```bash
-run-server
+devtracker server
 ```
 
 - Inicia o Django na porta `7000`
 - Abre o navegador em `http://localhost:7000` automaticamente
 - Encerre com `Ctrl+C`
 
-> Este é o único comando que requer o servidor rodando — os demais comandos funcionam sem ele.
+> Este é o único comando que requer o servidor rodando — os demais funcionam sem ele.
 
 ---
 
-## reset-data
+## devtracker stop
+
+Encerra o **modo teste** — o tempo volta a ser contabilizado como "tempo codando".
+
+```bash
+devtracker stop
+```
+
+---
+
+## devtracker list
+
+Exibe todos os projetos cadastrados com um menu interativo.
+
+```bash
+devtracker list
+```
+
+---
+
+## devtracker reset
 
 Apaga dados do DevTracker. Pede confirmação antes de agir.
 
 ```bash
-reset-data --nickname <apelido>   # apaga projeto específico e suas sessões
-reset-data                        # apaga todos os dados
-reset-data -y                     # confirma sem perguntar
+devtracker reset --nickname <apelido>   # apaga projeto específico e suas sessões
+devtracker reset                        # apaga todos os dados
+devtracker reset -y                     # confirma sem perguntar
 ```
 
 **Exemplos:**
 
 ```bash
-reset-data --nickname minhaapi        # apaga o projeto "minhaapi"
-reset-data --nickname minhaapi -y     # sem confirmação
-reset-data -y                         # apaga tudo sem confirmação
+devtracker reset --nickname minhaapi        # apaga o projeto "minhaapi"
+devtracker reset --nickname minhaapi -y     # sem confirmação
+devtracker reset -y                         # apaga tudo sem confirmação
+```
+
+---
+
+## devtracker web
+
+Abre o dashboard no browser (`http://localhost:7000`). Requer que `devtracker server` esteja rodando.
+
+```bash
+devtracker web
 ```
 
 ---
@@ -131,15 +192,37 @@ reset-data -y                         # apaga tudo sem confirmação
 
 ```bash
 # Primeira vez: cadastra o projeto
-new-project --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
+devtracker new --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
 
-# Início do dia de trabalho
-start-session minhaapi         # registra início + abre PyCharm
+# Fluxo automático (recomendado)
+devtracker dev minhaapi        # inicia sessão + Claude Code + encerra ao sair
 
+# Ou manualmente:
+devtracker start minhaapi      # inicia sessão + abre PyCharm
 # ... trabalha no código ...
+devtracker server              # liga servidor para testar
+# ... testa ...
+devtracker stop                # desliga servidor, volta a codar
+# ... continua codando ...
+devtracker end --notes "implementei autenticação JWT"   # encerra + backup + resumo IA
 
-end-session --notes "implementei autenticação JWT"   # registra fim + exibe resumo
-
-# Para ver o histórico no navegador
-run-server
+# Ver histórico no browser
+devtracker web
 ```
+
+---
+
+## Nomes alternativos
+
+Os comandos originais continuam funcionando normalmente:
+
+| Alias `devtracker` | Comando original |
+|--------------------|-----------------|
+| `devtracker dev` | `claude-dev` |
+| `devtracker new` | `new-project` |
+| `devtracker start` | `start-session` |
+| `devtracker end` | `end-session` |
+| `devtracker server` | `run-server` |
+| `devtracker stop` | `stop-server` |
+| `devtracker list` | `projects` |
+| `devtracker reset` | `reset-data` |

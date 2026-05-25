@@ -10,7 +10,7 @@ Ao iniciar uma sessão, o PyCharm é aberto automaticamente no diretório do pro
 
 ## Interface web
 
-Execute `run-server` e acesse `http://localhost:7000`.
+Execute `devtracker web` e acesse `http://localhost:7000`.
 
 | Página | URL |
 |--------|-----|
@@ -30,16 +30,33 @@ Execute `run-server` e acesse `http://localhost:7000`.
 
 ```bash
 # 1. Cadastra o projeto (uma única vez)
-new-project --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
+devtracker new --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
 
-# 2. Inicia a sessão — abre o PyCharm automaticamente
-start-session minhaapi
+# 2. Fluxo completo: inicia sessão + abre Claude Code + encerra ao sair
+devtracker dev minhaapi
 
-# 3. Trabalha no código...
-
-# 4. Encerra a sessão e exibe o resumo
-end-session
+# Ou manualmente:
+devtracker start minhaapi   # inicia sessão + abre PyCharm
+# ... trabalha ...
+devtracker end              # encerra sessão + backup + resumo via IA
 ```
+
+## Comandos
+
+| Comando | Descrição |
+|---------|-----------|
+| `devtracker` | Exibe ajuda com todos os comandos |
+| `devtracker dev <apelido>` | Fluxo completo: sessão + Claude Code |
+| `devtracker new` | Cadastra novo projeto |
+| `devtracker start <apelido>` | Inicia sessão de trabalho |
+| `devtracker end [apelido]` | Encerra sessão + backup + resumo IA |
+| `devtracker server` | Liga servidor — modo teste |
+| `devtracker stop` | Desliga servidor — volta modo código |
+| `devtracker list` | Lista projetos cadastrados |
+| `devtracker reset [apelido]` | Apaga dados (cuidado!) |
+| `devtracker web` | Abre dashboard no browser |
+
+> Cada comando aceita `--help` para detalhes. Os nomes originais (`start-session`, `end-session` etc.) continuam funcionando.
 
 ## Stack
 
@@ -52,11 +69,15 @@ end-session
 ```
 devtracker/
 ├── commands/          # Scripts dos comandos globais
-│   ├── _lib.py        # Utilitários compartilhados (Django setup, PyCharm, formatação)
+│   ├── _lib.py        # Utilitários compartilhados (Django setup, PyCharm, IA)
+│   ├── devtracker     # Hub central com help e aliases
+│   ├── claude-dev     # Fluxo completo: sessão + Claude Code
 │   ├── new-project
 │   ├── start-session
 │   ├── end-session
 │   ├── run-server
+│   ├── stop-server
+│   ├── projects
 │   └── reset-data
 ├── tracker/           # App Django principal
 │   ├── models.py      # Project, Session, Event
@@ -66,7 +87,6 @@ devtracker/
 │   └── templates/     # Interface web
 ├── devtracker/        # Configurações Django
 ├── install.sh         # Script de instalação
-├── run.sh             # Inicia o servidor do dashboard
 └── db.sqlite3         # Banco de dados
 ```
 

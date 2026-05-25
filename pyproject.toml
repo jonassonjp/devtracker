@@ -1,0 +1,49 @@
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+indent-width = 4
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "C90", "I", "N", "UP", "YTT", "DJ"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"migrations/*" = ["N806", "E501"]
+"commands/*" = ["E402", "C901"]
+"tracker/tests.py" = ["E402"]
+
+[tool.ruff.lint.flake8-builtins]
+builtins-ignorelist = ["id", "all", "any", "sum", "min", "max"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devtracker"
+version = "1.0.0"
+description = "Desenvolvimento time tracker"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "Jonas Pereira", email = "jonassonjp@example.com"}
+]
+dependencies = [
+    "Django>=6.0,<7.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6.0",
+    "pytest>=8.0.0",
+    "pytest-django>=4.0.0",
+    "coverage>=7.0.0",
+    "pre-commit>=3.0.0",
+]

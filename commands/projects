@@ -4,31 +4,36 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _lib import django_setup, fmt_time
+
 django_setup()
+
+from django.utils import timezone
 
 from tracker.models import Project, Session
 
 
 def show_menu():
-    projects = list(Project.objects.order_by('name'))
+    projects = list(Project.objects.order_by("name"))
     if not projects:
-        print('ℹ️   Nenhum projeto cadastrado. Rode: new-project')
+        print("ℹ️   Nenhum projeto cadastrado. Rode: new-project")
         sys.exit(0)
 
     active_session = Session.objects.filter(ended_at__isnull=True).first()
 
     print()
-    print('⬡  DevTracker — projetos')
-    print('━' * 38)
+    print("⬡  DevTracker — projetos")
+    print("━" * 38)
     for i, p in enumerate(projects, 1):
-        indicator = ' ▶ ativa' if active_session and active_session.project_id == p.id else ''
-        print(f'  {i}. {p.name}{indicator}')
-    print(f'  0. Sair')
-    print('━' * 38)
+        indicator = (
+            " ▶ ativa" if active_session and active_session.project_id == p.id else ""
+        )
+        print(f"  {i}. {p.name}{indicator}")
+    print("  0. Sair")
+    print("━" * 38)
 
     try:
-        raw = input('Escolha o número do projeto: ').strip()
-        if raw == '0':
+        raw = input("Escolha o número do projeto: ").strip()
+        if raw == "0":
             sys.exit(0)
         idx = int(raw) - 1
         if idx < 0 or idx >= len(projects):
@@ -36,7 +41,7 @@ def show_menu():
     except EOFError:
         sys.exit(0)
     except ValueError:
-        print('❌  Opção inválida.')
+        print("❌  Opção inválida.")
         return None, None
 
     return projects[idx], active_session
@@ -45,61 +50,81 @@ def show_menu():
 def handle_project(project, active_session):
     has_active = active_session and active_session.project_id == project.id
 
-    print(f'\n  Projeto: {project.name}')
-    print('  1. Encerrar sessão' if has_active else '  1. Iniciar sessão')
-    print('  2. Apagar todos os dados')
-    print('  0. Voltar')
+    print(f"\n  Projeto: {project.name}")
+    print("  1. Encerrar sessão" if has_active else "  1. Iniciar sessão")
+    print("  2. Apagar todos os dados")
+    print("  0. Voltar")
     print()
 
     try:
-        action = input('Escolha a ação [0/1/2]: ').strip()
+        action = input("Escolha a ação [0/1/2]: ").strip()
     except EOFError:
         sys.exit(0)
 
-    if action == '0':
+    if action == "0":
         return
 
-    if action == '1':
+    if action == "1":
         if has_active:
-            start = active_session.started_at.strftime('%H:%M')
+            start = timezone.localtime(active_session.started_at).strftime("%H:%M")
             elapsed = fmt_time(active_session.total_seconds)
-            print(f'▶  Sessão ativa desde {start} ({elapsed} acumulados)')
+            print(f"▶  Sessão ativa desde {start} ({elapsed} acumulados)")
             try:
-                resp = input('Confirmar encerramento? [S/n] ').strip().lower()
+                resp = input("Confirmar encerramento? [S/n] ").strip().lower()
             except EOFError:
-                resp = 's'
-            if resp in ('', 's', 'sim', 'y', 'yes'):
-                os.execvp('end-session', ['end-session', project.nickname or project.slug])
+                resp = "s"
+            if resp in ("", "s", "sim", "y", "yes"):
+                try:
+                    summ_resp = (
+                        input("Gerar resumo da sessão via git? [S/n] ").strip().lower()
+                    )
+                except EOFError:
+                    summ_resp = "n"
+                summ_flag = (
+                    "--summarize"
+                    if summ_resp in ("", "s", "sim", "y", "yes")
+                    else "--no-summarize"
+                )
+                os.execvp(
+                    "end-session",
+                    ["end-session", project.nickname or project.slug, summ_flag],
+                )
             else:
-                print('ℹ️   Nenhuma alteração.')
+                print("ℹ️   Nenhuma alteração.")
         else:
             if active_session:
-                print(f'⚠️   Sessão ativa de outro projeto será encerrada: {active_session.project.name}')
+                name = active_session.project.name
+                print(f"⚠️   Sessão ativa de outro projeto será encerrada: {name}")
             try:
-                resp = input('Confirmar início de sessão? [S/n] ').strip().lower()
+                resp = input("Confirmar início de sessão? [S/n] ").strip().lower()
             except EOFError:
-                resp = 's'
-            if resp in ('', 's', 'sim', 'y', 'yes'):
-                os.execvp('start-session', ['start-session', project.nickname or project.slug])
+                resp = "s"
+            if resp in ("", "s", "sim", "y", "yes"):
+                os.execvp(
+                    "start-session", ["start-session", project.nickname or project.slug]
+                )
             else:
-                print('ℹ️   Nenhuma alteração.')
+                print("ℹ️   Nenhuma alteração.")
 
-    elif action == '2':
+    elif action == "2":
         total_sessions = project.sessions.count()
-        print(f'\n⚠️   Isso apagará o projeto "{project.name}" e todas as suas {total_sessions} sessão(ões).')
+        print(
+            f'\n⚠️   Isso apagará o projeto "{project.name}"'
+            f" e todas as suas {total_sessions} sessão(ões)."
+        )
         try:
-            resp = input('   Digite o nome do projeto para confirmar: ').strip()
+            resp = input("   Digite o nome do projeto para confirmar: ").strip()
         except EOFError:
-            resp = ''
+            resp = ""
         if resp == project.name:
             name = project.name
             project.delete()
             print(f'✅  Projeto "{name}" e todos os seus dados foram apagados.')
         else:
-            print('❌  Nome incorreto. Nenhuma alteração.')
+            print("❌  Nome incorreto. Nenhuma alteração.")
 
     else:
-        print('❌  Opção inválida.')
+        print("❌  Opção inválida.")
 
 
 def main():
@@ -110,5 +135,5 @@ def main():
         handle_project(project, active_session)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
