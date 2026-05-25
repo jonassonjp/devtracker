@@ -41,7 +41,8 @@ devtracker web      — verifica se servidor está ativo, inicia se necessário,
 
 ### Cards de resumo
 - Ordem: **Projetos** (1º, clicável → `/projects/`), Hoje, Esta semana, Total
-- O card Projetos usa a classe `card-link` no base.html: é um `<a>` com hover de borda verde
+- Hoje / Esta semana / Total também são `card-link` → todos levam para `/tempo/`
+- A classe `card-link` está em `base.html`: transforma qualquer `<a class="card card-link">` em card com hover verde
 
 ### Gráfico de pizza (donut)
 - Canvas 240×240, centro cx=cy=120, raio externo r=100, raio interno ri=58
@@ -58,6 +59,17 @@ devtracker web      — verifica se servidor está ativo, inicia se necessário,
 ### Página de projetos (`/projects/`)
 - Ordenada por sessão mais recente: `annotate(last_worked=Max("sessions__started_at")).order_by(F("last_worked").desc(nulls_last=True))`
 - Projetos sem sessão ficam no final (`nulls_last=True`)
+
+### Página de tempo (`/tempo/`)
+- Nav: `◷ Tempo` na sidebar, `{% block nav_tempo %}` em base.html
+- 4 cards: Hoje / Esta semana / Este mês / Total (apenas informativos, sem link)
+- 3 gráficos de barras clicáveis, todos com `href` embutido no JSON passado ao JS:
+  - **Por dia** (últimos 14 dias) → `/tempo/dia/YYYY-MM-DD/`
+  - **Por dia da semana** (Seg→Dom) → `/tempo/semana/<slug>/` (slugs: segunda, terca, quarta, quinta, sexta, sabado, domingo)
+  - **Por mês** (últimos 12 meses) → `/tempo/mes/YYYY-MM/`
+- Helpers em `views.py`: `_fmt(secs)`, `_session_dict(s)`, `_WD_SLUGS`, `_WD_NAMES`, `_WD_SHORT`
+- Página de detalhe compartilhada: `tempo_detalhe.html` — recebe `title`, `subtitle`, `sessions` (lista de dicts pré-formatados via `_session_dict`)
+- Toda agregação (diária, semanal, mensal, por projeto) é feita em **uma única passagem** sobre `all_sess` em Python, sem queries adicionais
 
 ## Detecção de inatividade (sessões órfãs / gap suspeito)
 

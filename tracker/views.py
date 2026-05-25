@@ -1,5 +1,6 @@
 import json
 import re
+from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
 from django.db.models import F, Max
@@ -210,49 +211,71 @@ def projects_list(request):
     )
 
 
+_WD_SLUGS = ["segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo"]
+_WD_NAMES = [
+    "Segunda-feira",
+    "Terça-feira",
+    "Quarta-feira",
+    "Quinta-feira",
+    "Sexta-feira",
+    "Sábado",
+    "Domingo",
+]
+_WD_SHORT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+
+
+def _fmt(secs):
+    if not secs:
+        return "0m"
+    h, m = secs // 3600, (secs % 3600) // 60
+    return f"{h}h {m}m" if h and m else (f"{h}h" if h else f"{m}m")
+
+
+def _session_dict(s):
+    return {
+        "project": s.project.name,
+        "slug": s.project.slug,
+        "color": s.project.color,
+        "date": s.started_at.strftime("%d/%m/%Y"),
+        "weekday": _WD_SHORT[s.started_at.weekday()],
+        "time": s.started_at.strftime("%H:%M"),
+        "useful": _fmt(s.useful_seconds),
+        "coding": _fmt(s.coding_seconds) if s.coding_seconds else "",
+        "testing": _fmt(s.testing_seconds) if s.testing_seconds else "",
+        "notes": s.notes,
+    }
+
+
 def time_stats(request):
     today = date.today()
-    sessions = Session.objects.filter(ended_at__isnull=False).select_related("project")
-
-    day_start = datetime.combine(today, time.min)
-    month_start = datetime.combine(today.replace(day=1), time.min)
-
-    today_secs = sum(
-        s.useful_seconds for s in sessions.filter(started_at__gte=day_start)
+    all_sess = list(
+        Session.objects.filter(ended_at__isnull=False)
+        .select_related("project")
+        .order_by("-started_at")
     )
+
+    week_start = today - timedelta(days=6)
+
+    today_secs = sum(s.useful_seconds for s in all_sess if s.started_at.date() == today)
     week_secs = sum(
-        s.useful_seconds
-        for s in sessions.filter(started_at__gte=day_start - timedelta(days=6))
+        s.useful_seconds for s in all_sess if s.started_at.date() >= week_start
     )
     month_secs = sum(
-        s.useful_seconds for s in sessions.filter(started_at__gte=month_start)
+        s.useful_seconds
+        for s in all_sess
+        if s.started_at.year == today.year and s.started_at.month == today.month
     )
-    all_secs = sum(s.useful_seconds for s in sessions)
+    all_secs = sum(s.useful_seconds for s in all_sess)
 
-    # Últimas 12 semanas
-    weekly = []
-    for i in range(11, -1, -1):
-        w_end = day_start - timedelta(days=7 * i)
-        w_start = w_end - timedelta(days=7)
-        secs = sum(
-            s.useful_seconds
-            for s in sessions.filter(started_at__gte=w_start, started_at__lt=w_end)
-        )
-        label = (today - timedelta(days=7 * i + 3)).strftime("%d/%m")
-        weekly.append({"label": label, "seconds": secs})
-
-    # Por dia da semana
-    wd_secs = [0] * 7
-    for s in sessions:
-        wd_secs[s.started_at.weekday()] += s.useful_seconds
-    weekdays = [
-        {"name": n, "seconds": wd_secs[i]}
-        for i, n in enumerate(["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"])
-    ]
-
-    # Por projeto
+    # Agregações em Python (uma só passagem)
+    daily_map: dict = defaultdict(int)
+    monthly_map: dict = defaultdict(int)
+    wd_map: dict = defaultdict(int)
     proj_totals: dict = {}
-    for s in sessions:
+    for s in all_sess:
+        daily_map[str(s.started_at.date())] += s.useful_seconds
+        monthly_map[s.started_at.strftime("%Y-%m")] += s.useful_seconds
+        wd_map[s.started_at.weekday()] += s.useful_seconds
         slug = s.project.slug
         if slug not in proj_totals:
             proj_totals[slug] = {
@@ -261,9 +284,43 @@ def time_stats(request):
                 "seconds": 0,
             }
         proj_totals[slug]["seconds"] += s.useful_seconds
+
+    # Por dia — últimos 14 dias
+    daily = [
+        {
+            "label": (today - timedelta(days=i)).strftime("%d/%m"),
+            "href": f"/tempo/dia/{today - timedelta(days=i)}/",
+            "seconds": daily_map.get(str(today - timedelta(days=i)), 0),
+        }
+        for i in range(13, -1, -1)
+    ]
+
+    # Por dia da semana
+    weekdays = [
+        {
+            "name": _WD_SHORT[i],
+            "href": f"/tempo/semana/{_WD_SLUGS[i]}/",
+            "seconds": wd_map.get(i, 0),
+        }
+        for i in range(7)
+    ]
+
+    # Por mês — últimos 12 meses
+    monthly = []
+    for i in range(11, -1, -1):
+        total_m = today.year * 12 + today.month - 1 - i
+        y, m = total_m // 12, total_m % 12 + 1
+        ym = f"{y:04d}-{m:02d}"
+        monthly.append(
+            {
+                "label": date(y, m, 1).strftime("%b/%y"),
+                "href": f"/tempo/mes/{ym}/",
+                "seconds": monthly_map.get(ym, 0),
+            }
+        )
+
     by_project = sorted(proj_totals.values(), key=lambda x: -x["seconds"])
 
-    recent = sessions.order_by("-started_at")[:30]
     sessions_json = json.dumps(
         [
             {
@@ -275,7 +332,7 @@ def time_stats(request):
                 "coding": s.coding_seconds,
                 "testing": s.testing_seconds,
             }
-            for s in recent
+            for s in all_sess[:30]
         ]
     )
 
@@ -287,10 +344,92 @@ def time_stats(request):
             "week_seconds": week_secs,
             "month_seconds": month_secs,
             "all_seconds": all_secs,
-            "weekly_data": json.dumps(weekly),
+            "daily_data": json.dumps(daily),
             "weekday_data": json.dumps(weekdays),
+            "monthly_data": json.dumps(monthly),
             "by_project": json.dumps(by_project),
             "sessions_json": sessions_json,
+        },
+    )
+
+
+def time_weekday_detail(request, wd_slug):
+    try:
+        wd_num = _WD_SLUGS.index(wd_slug)
+    except ValueError:
+        from django.http import Http404
+
+        raise Http404
+    matching = [
+        s
+        for s in Session.objects.filter(ended_at__isnull=False)
+        .select_related("project")
+        .order_by("-started_at")
+        if s.started_at.weekday() == wd_num
+    ]
+    total = sum(s.useful_seconds for s in matching)
+    return render(
+        request,
+        "tracker/tempo_detalhe.html",
+        {
+            "title": _WD_NAMES[wd_num],
+            "subtitle": f"{len(matching)} sessões · {_fmt(total)} no total",
+            "sessions": [_session_dict(s) for s in matching],
+        },
+    )
+
+
+def time_day_detail(request, date_str):
+    try:
+        day = date.fromisoformat(date_str)
+    except ValueError:
+        from django.http import Http404
+
+        raise Http404
+    matching = [
+        s
+        for s in Session.objects.filter(ended_at__isnull=False)
+        .select_related("project")
+        .order_by("-started_at")
+        if s.started_at.date() == day
+    ]
+    total = sum(s.useful_seconds for s in matching)
+    return render(
+        request,
+        "tracker/tempo_detalhe.html",
+        {
+            "title": day.strftime("%d/%m/%Y"),
+            "subtitle": (
+                f"{_WD_NAMES[day.weekday()]} · {len(matching)} sessões · {_fmt(total)}"
+            ),
+            "sessions": [_session_dict(s) for s in matching],
+        },
+    )
+
+
+def time_month_detail(request, ym):
+    try:
+        y, m = int(ym[:4]), int(ym[5:7])
+        month_date = date(y, m, 1)
+    except (ValueError, IndexError):
+        from django.http import Http404
+
+        raise Http404
+    matching = [
+        s
+        for s in Session.objects.filter(ended_at__isnull=False)
+        .select_related("project")
+        .order_by("-started_at")
+        if s.started_at.year == y and s.started_at.month == m
+    ]
+    total = sum(s.useful_seconds for s in matching)
+    return render(
+        request,
+        "tracker/tempo_detalhe.html",
+        {
+            "title": month_date.strftime("%B %Y").title(),
+            "subtitle": f"{len(matching)} sessões · {_fmt(total)} no total",
+            "sessions": [_session_dict(s) for s in matching],
         },
     )
 

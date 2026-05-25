@@ -14,6 +14,13 @@ urlpatterns = [
     path("api/end-session/", views.api_end_session, name="api_end_session"),
     path("api/status/", views.api_status, name="api_status"),
     path("tempo/", views.time_stats, name="time_stats"),
+    path(
+        "tempo/semana/<str:wd_slug>/",
+        views.time_weekday_detail,
+        name="time_weekday_detail",
+    ),
+    path("tempo/dia/<str:date_str>/", views.time_day_detail, name="time_day_detail"),
+    path("tempo/mes/<str:ym>/", views.time_month_detail, name="time_month_detail"),
     path("api/day/", views.api_day, name="api_day"),
     path(
         "api/projects/<slug:slug>/technologies/",
