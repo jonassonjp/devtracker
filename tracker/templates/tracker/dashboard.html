@@ -143,19 +143,33 @@ if(pd.length){
         // Setor único: círculo completo deslocado
         ctx.arc(cx+ox,cy+oy,r,0,2*Math.PI);
       } else {
-        // Setor anular: arco externo (offset) → arco interno ancorado no centro
-        // Arco interno SEMPRE em (cx,cy) para coincidir com o buraco central
+        // Setor anular: arco externo → arco interno invertido (fatia inteira se desloca)
         ctx.arc(cx+ox,cy+oy,r,s.start,s.end);
-        ctx.arc(cx,cy,ri,s.end,s.start,true);
+        ctx.arc(cx+ox,cy+oy,ri,s.end,s.start,true);
         ctx.closePath();
       }
       ctx.fillStyle=s.color;ctx.fill();
       if(slices.length>1){ctx.strokeStyle='#0d0f14';ctx.lineWidth=3;ctx.stroke();}
     });
-    // Buraco central do donut (move junto quando há 1 só fatia)
-    const hx=slices.length===1?Math.cos(slices[0].mid)*offsets[0]*EXPLODE:0;
-    const hy=slices.length===1?Math.sin(slices[0].mid)*offsets[0]*EXPLODE:0;
-    ctx.beginPath();ctx.arc(cx+hx,cy+hy,ri,0,2*Math.PI);ctx.fillStyle='#13161e';ctx.fill();
+    // Buraco central: 1 setor por fatia, cada um no próprio centro deslocado
+    // Evita distorção causada por um único círculo de buraco em (cx,cy) quando
+    // a fatia está offset — os dois círculos de raio ri com centros diferentes
+    // criavam uma borda interna não-circular
+    if(slices.length===1){
+      const hx=Math.cos(slices[0].mid)*offsets[0]*EXPLODE;
+      const hy=Math.sin(slices[0].mid)*offsets[0]*EXPLODE;
+      ctx.beginPath();ctx.arc(cx+hx,cy+hy,ri,0,2*Math.PI);ctx.fillStyle='#13161e';ctx.fill();
+    } else {
+      slices.forEach((s,i)=>{
+        const off=offsets[i]*EXPLODE;
+        const ox=Math.cos(s.mid)*off, oy=Math.sin(s.mid)*off;
+        ctx.beginPath();
+        ctx.moveTo(cx+ox,cy+oy);
+        ctx.arc(cx+ox,cy+oy,ri,s.start,s.end);
+        ctx.closePath();
+        ctx.fillStyle='#13161e';ctx.fill();
+      });
+    }
   }
 
   function tick(){
