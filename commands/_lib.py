@@ -225,11 +225,6 @@ def _get_claude_conversations(project_path, start_ts, end_ts):
 
 
 def generate_session_summary(project_path, started_at, ended_at):
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        print("ℹ️   ANTHROPIC_API_KEY não definida — resumo pulado.")
-        return None
-
     start_ts = started_at.timestamp()
     end_ts = ended_at.timestamp()
 
@@ -277,25 +272,26 @@ def generate_session_summary(project_path, started_at, ended_at):
 
     context = "\n\n".join(parts)
 
-    try:
-        import anthropic
+    prompt = (
+        "Resuma em 2-3 linhas em português o que foi feito nesta "
+        "sessão de desenvolvimento. Seja objetivo e direto.\n\n" + context
+    )
 
-        client = anthropic.Anthropic(api_key=api_key)
-        response = client.messages.create(
-            model="claude-sonnet-4-20250514",
-            max_tokens=300,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        "Resuma em 2-3 linhas em português o que foi feito nesta "
-                        "sessão de desenvolvimento. Seja objetivo e direto.\n\n"
-                        + context
-                    ),
-                }
-            ],
+    try:
+        result = subprocess.run(
+            ["claude", "-p", "--model", "haiku", "--no-session-persistence"],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
-        return response.content[0].text.strip()
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+        print(f"⚠️   Erro ao gerar resumo: {result.stderr.strip() or 'sem saída'}")
+        return None
+    except FileNotFoundError:
+        print("⚠️   claude CLI não encontrado — resumo pulado.")
+        return None
     except Exception as e:
         print(f"⚠️   Erro ao gerar resumo: {e}")
         return None
@@ -453,6 +449,43 @@ _QUALITY_TECHS = {
     "factory_boy",
     "faker",
 }
+
+
+# Ordem de prioridade para detecção da linguagem principal
+_LANG_PRIORITY = [
+    "Python",
+    "Go",
+    "Rust",
+    "Ruby",
+    "PHP",
+    "Java",
+    "Kotlin",
+    "Elixir",
+    "Scala",
+    "C#",
+    "Swift",
+    "Dart",
+    "TypeScript",
+    "JavaScript",
+    "C++",
+    "C",
+]
+
+
+def detect_primary_language_from_techs(techs: dict) -> str:
+    """Deriva a linguagem primária a partir das tecnologias detectadas.
+
+    Percorre backend + frontend na ordem de _LANG_PRIORITY e retorna o
+    primeiro match. Retorna string vazia se nenhuma linguagem for encontrada.
+    """
+    if not isinstance(techs, dict):
+        return ""
+    all_techs = techs.get("backend", []) + techs.get("frontend", [])
+    all_lower = {t.lower() for t in all_techs}
+    for lang in _LANG_PRIORITY:
+        if lang.lower() in all_lower:
+            return lang
+    return ""
 
 
 def categorize_technologies(techs: list) -> dict:
@@ -650,11 +683,6 @@ def detect_project_technologies(directory: str) -> dict:
         print("  ⚠️  Nenhum arquivo encontrado para análise.")
         return {"backend": [], "frontend": [], "quality": []}
 
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        print("  ℹ️  ANTHROPIC_API_KEY não definida — usando detecção heurística.")
-        return _heuristic_detect_techs(key_files, ext_counts)
-
     print("  🤖 Consultando Claude para identificar e categorizar tecnologias...")
 
     parts = []
@@ -668,38 +696,39 @@ def detect_project_technologies(directory: str) -> dict:
 
     context = "\n\n".join(parts)
 
-    try:
-        import anthropic
+    prompt = (
+        "Analise os arquivos abaixo e categorize as tecnologias do projeto "
+        "em três grupos. Retorne SOMENTE JSON neste formato exato, sem "
+        "explicações:\n"
+        '{"backend":["Python","Django"],"frontend":["React"],'
+        '"quality":["ruff","pytest"]}\n\n'
+        "Regras: backend=linguagens de servidor, frameworks, bancos de dados; "
+        "frontend=UI, CSS, JS frameworks; quality=linting, testes, CI/CD, Docker. "
+        "Máximo 6 itens por categoria.\n\n" + context
+    )
 
-        client = anthropic.Anthropic(api_key=api_key)
-        response = client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=250,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        "Analise os arquivos abaixo e categorize as tecnologias do projeto "
-                        "em três grupos. Retorne SOMENTE JSON neste formato exato, sem "
-                        "explicações:\n"
-                        '{"backend":["Python","Django"],"frontend":["React"],'
-                        '"quality":["ruff","pytest"]}\n\n'
-                        "Regras: backend=linguagens de servidor, frameworks, bancos de dados; "
-                        "frontend=UI, CSS, JS frameworks; quality=linting, testes, CI/CD, Docker. "
-                        "Máximo 6 itens por categoria.\n\n" + context
-                    ),
-                }
-            ],
-        )
-        raw = response.content[0].text.strip()
+    try:
         import json as _json
 
+        result = subprocess.run(
+            ["claude", "-p", "--model", "haiku", "--no-session-persistence"],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if result.returncode != 0 or not result.stdout.strip():
+            raise RuntimeError(result.stderr.strip() or "sem saída")
+        raw = result.stdout.strip()
         parsed = _json.loads(raw)
         return {
             "backend": [str(t) for t in parsed.get("backend", [])][:6],
             "frontend": [str(t) for t in parsed.get("frontend", [])][:6],
             "quality": [str(t) for t in parsed.get("quality", [])][:6],
         }
+    except (FileNotFoundError, OSError):
+        print("  ⚠️  claude CLI não encontrado — usando detecção heurística.")
+        return _heuristic_detect_techs(key_files, ext_counts)
     except Exception as e:
         print(f"  ⚠️  Erro ao consultar Claude: {e}")
         return _heuristic_detect_techs(key_files, ext_counts)

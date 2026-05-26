@@ -38,6 +38,33 @@ def dashboard(request):
         started_at__gte=day_start, started_at__lt=day_start + timedelta(days=1)
     )
     week_sessions = sessions.filter(started_at__gte=day_start - timedelta(days=6))
+    # Computa project_data e language_data numa única passagem
+    project_data_list = []
+    language_totals: dict = {}
+    for p in projects:
+        secs = p.total_seconds
+        if secs > 0:
+            project_data_list.append(
+                {
+                    "name": p.name,
+                    "slug": p.slug,
+                    "seconds": secs,
+                    "color": p.color,
+                    "sessions": p.total_sessions,
+                    "technologies": p.technologies
+                    if isinstance(p.technologies, dict)
+                    else {},
+                }
+            )
+            lang = (p.language or "").strip()
+            if lang:
+                language_totals[lang] = language_totals.get(lang, 0) + secs
+
+    language_data = sorted(
+        [{"language": k, "seconds": v} for k, v in language_totals.items()],
+        key=lambda x: -x["seconds"],
+    )
+
     return render(
         request,
         "tracker/dashboard.html",
@@ -48,22 +75,8 @@ def dashboard(request):
             "week_seconds": sum(s.useful_seconds for s in week_sessions),
             "all_seconds": sum(s.useful_seconds for s in sessions),
             "active_session": Session.objects.filter(ended_at__isnull=True).first(),
-            "project_data": json.dumps(
-                [
-                    {
-                        "name": p.name,
-                        "slug": p.slug,
-                        "seconds": p.total_seconds,
-                        "color": p.color,
-                        "sessions": p.total_sessions,
-                        "technologies": p.technologies
-                        if isinstance(p.technologies, dict)
-                        else {},
-                    }
-                    for p in projects
-                    if p.total_seconds > 0
-                ]
-            ),
+            "project_data": json.dumps(project_data_list),
+            "language_data": json.dumps(language_data),
             "recent_sessions": sessions.order_by("-started_at")[:10],
         },
     )

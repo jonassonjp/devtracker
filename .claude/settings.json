@@ -10,7 +10,10 @@
       "Bash(.venv/bin/python manage.py showmigrations *)",
       "Bash(ruff check *)",
       "Bash(vulture *)",
-      "Bash(gh label list *)"
+      "Bash(gh label list *)",
+      "Bash(google-chrome --headless=new *)",
+      "Bash(curl -s *)",
+      "Bash(xdg-open http://localhost*)"
     ]
   }
 }

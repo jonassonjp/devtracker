@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -44,6 +45,11 @@ def resolve_orphan_end_time(session):
 def main():
     parser = argparse.ArgumentParser(description="Inicia sessão de trabalho")
     parser.add_argument("nickname", help="Apelido do projeto")
+    parser.add_argument(
+        "--no-claude",
+        action="store_true",
+        help="Não perguntar sobre iniciar o Claude Code ao final",
+    )
     args = parser.parse_args()
 
     print("⬡  DevTracker — iniciando sessão...")
@@ -85,6 +91,21 @@ def main():
         print("⚠️   Diretório não configurado. Edite em: run-server → projetos")
     else:
         print(f"⚠️   Diretório não encontrado: {project.path}")
+
+    if not args.no_claude:
+        try:
+            resp = input("\n   Deseja iniciar o Claude Code? [S/n] ").strip().lower()
+        except EOFError:
+            resp = "n"
+        if resp in ("", "s", "sim", "y", "yes"):
+            if project.path and os.path.isdir(project.path):
+                os.chdir(project.path)
+            subprocess.run(["claude"])
+            print("\n⬡  Claude encerrado — encerrando sessão automaticamente...")
+            os.execvp(
+                "end-session",
+                ["end-session", project.nickname or project.slug, "--no-summarize"],
+            )
 
 
 if __name__ == "__main__":

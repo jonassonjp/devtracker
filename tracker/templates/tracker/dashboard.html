@@ -27,20 +27,29 @@
   </div>
   <div id="day-detail-body"></div>
 </div>
-<div class="section" id="pie-section">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-    <div class="section-title" style="margin-bottom:0">Tempo por projeto</div>
-    <div style="font-size:11px;color:var(--text3);font-family:var(--mono)">clique no gráfico ou na linha para abrir o projeto</div>
-  </div>
-  <div class="pie-layout">
-    <div class="pie-wrap"><canvas id="pie-chart" width="240" height="240"></canvas></div>
-    <div class="pie-legend" id="pie-legend"><div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo ainda.</div></div>
+
+<!-- ── Duração por Projeto + Linguagens ──────────────────────────────── -->
+<div class="section" style="padding:0;overflow:hidden">
+  <div class="dash-split">
+    <!-- LEFT: barras horizontais por projeto -->
+    <div class="dash-col-left">
+      <div class="section-title">Duração por Projeto</div>
+      <div id="proj-dur-list">
+        <div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo ainda.</div>
+      </div>
+    </div>
+    <!-- RIGHT: pizza de linguagens (estático, sem animação) -->
+    <div class="dash-col-right">
+      <div class="section-title" style="width:100%">Linguagens</div>
+      <canvas id="lang-pie" width="180" height="180" style="flex-shrink:0"></canvas>
+      <div id="lang-legend" style="width:100%"></div>
+      <div id="lang-nodata" style="display:none;color:var(--text3);font-size:13px;text-align:center;line-height:1.6">
+        Cadastre a linguagem principal<br>nos projetos para ver este gráfico.
+      </div>
+    </div>
   </div>
 </div>
-<div class="section" id="projects-breakdown">
-  <div class="section-title">Projetos</div>
-  <div id="projects-table"><div style="color:var(--text3);font-size:13px">Nenhum projeto com tempo registrado.</div></div>
-</div>
+
 <div class="section"><div class="section-title">Sessões recentes</div>
     <div class="session-list">
       {% for s in recent_sessions %}
@@ -57,11 +66,15 @@
 </div>
 {% endblock %}
 {% block scripts %}<script>
-const heatData={{heatmap_data|safe}},projData={{project_data|safe}};
+const heatData={{heatmap_data|safe}},projData={{project_data|safe}},langData={{language_data|safe}};
+
 function fmt(s){if(!s)return'0m';const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);if(h>0)return h+'h '+(m>0?m+'m':'');return m+'m';}
+
 document.getElementById('today-val').textContent=fmt({{today_seconds}});
 document.getElementById('week-val').textContent=fmt({{week_seconds}});
 document.getElementById('total-val').textContent=fmt({{all_seconds}});
+
+// ── Heatmap ────────────────────────────────────────────────────────────
 const hm=document.getElementById('heatmap');
 const sorted=Object.entries(heatData).sort((a,b)=>a[0]<b[0]?-1:1);
 let week=document.createElement('div');week.className='heatmap-week';
@@ -112,196 +125,103 @@ document.getElementById('day-close-btn').addEventListener('click',()=>{
 });
 sorted.forEach(([d,secs],i)=>{const day=document.createElement('div');day.className='heatmap-day';day.setAttribute('data-date',d);const level=secs===0?0:secs<3600?1:secs<7200?2:secs<14400?3:4;if(level)day.setAttribute('data-level',level);day.title=d+': '+fmt(secs);if(secs>0)day.addEventListener('click',()=>openDay(d));week.appendChild(day);if((i+1)%7===0){hm.appendChild(week);week=document.createElement('div');week.className='heatmap-week';}});
 if(week.children.length)hm.appendChild(week);
+
+// ── Barras de duração por projeto ──────────────────────────────────────
 const pd=[...projData].sort((a,b)=>b.seconds-a.seconds);
-const pieCanvas=document.getElementById('pie-chart');
-const legend=document.getElementById('pie-legend');
+const durList=document.getElementById('proj-dur-list');
 if(pd.length){
-  const total=pd.reduce((s,p)=>s+p.seconds,0);
-  const ctx=pieCanvas.getContext('2d');
-  const cx=120,cy=120,r=100,ri=58,EXPLODE=14;
-  let angle=-Math.PI/2;
-  const slices=[];
-  pd.forEach(p=>{
-    const slice=(p.seconds/total)*2*Math.PI;
-    const start=angle,end=angle+slice;
-    const mid=(start+end)/2;
-    slices.push({start,end,mid,slug:p.slug,color:p.color});
-    angle=end;
-  });
-
-  // ── Animação de explode ─────────────────────────────────────────────────
-  const offsets=new Float32Array(slices.length); // 0..1 por fatia
-  let hoveredIdx=-1,animId=null;
-
-  function drawPie(){
-    ctx.clearRect(0,0,pieCanvas.width,pieCanvas.height);
-    slices.forEach((s,i)=>{
-      const off=offsets[i]*EXPLODE;
-      const ox=Math.cos(s.mid)*off, oy=Math.sin(s.mid)*off;
-      ctx.beginPath();
-      if(slices.length===1){
-        // Setor único: círculo completo deslocado
-        ctx.arc(cx+ox,cy+oy,r,0,2*Math.PI);
-      } else {
-        // Setor anular: arco externo → arco interno invertido (fatia inteira se desloca)
-        ctx.arc(cx+ox,cy+oy,r,s.start,s.end);
-        ctx.arc(cx+ox,cy+oy,ri,s.end,s.start,true);
-        ctx.closePath();
-      }
-      ctx.fillStyle=s.color;ctx.fill();
-      if(slices.length>1){ctx.strokeStyle='#0d0f14';ctx.lineWidth=3;ctx.stroke();}
-    });
-    // Buraco central: 1 setor por fatia, cada um no próprio centro deslocado
-    // Evita distorção causada por um único círculo de buraco em (cx,cy) quando
-    // a fatia está offset — os dois círculos de raio ri com centros diferentes
-    // criavam uma borda interna não-circular
-    if(slices.length===1){
-      const hx=Math.cos(slices[0].mid)*offsets[0]*EXPLODE;
-      const hy=Math.sin(slices[0].mid)*offsets[0]*EXPLODE;
-      ctx.beginPath();ctx.arc(cx+hx,cy+hy,ri,0,2*Math.PI);ctx.fillStyle='#13161e';ctx.fill();
-    } else {
-      slices.forEach((s,i)=>{
-        const off=offsets[i]*EXPLODE;
-        const ox=Math.cos(s.mid)*off, oy=Math.sin(s.mid)*off;
-        ctx.beginPath();
-        ctx.moveTo(cx+ox,cy+oy);
-        ctx.arc(cx+ox,cy+oy,ri,s.start,s.end);
-        ctx.closePath();
-        ctx.fillStyle='#13161e';ctx.fill();
-      });
-    }
-  }
-
-  function tick(){
-    let dirty=false;
-    slices.forEach((_,i)=>{
-      const target=i===hoveredIdx?1:0;
-      const d=target-offsets[i];
-      if(Math.abs(d)>0.005){offsets[i]+=d*0.18;dirty=true;}
-      else if(offsets[i]!==target){offsets[i]=target;dirty=true;}
-    });
-    if(dirty){drawPie();animId=requestAnimationFrame(tick);}
-    else animId=null;
-  }
-  function triggerAnim(){if(!animId)animId=requestAnimationFrame(tick);}
-
-  drawPie(); // render inicial
-
-  // ── Detecção de ângulo (comum a mousemove e click) ───────────────────
-  const BASE=-Math.PI/2;
-  function sliceAt(mx,my){
-    const dx=mx-cx,dy=my-cy,dist=Math.sqrt(dx*dx+dy*dy);
-    if(dist<ri||dist>r+EXPLODE)return -1;
-    const norm=(Math.atan2(dy,dx)-BASE+4*Math.PI)%(2*Math.PI);
-    for(let i=0;i<slices.length;i++){
-      const sn=(slices[i].start-BASE+4*Math.PI)%(2*Math.PI);
-      const en=(slices[i].end-BASE+4*Math.PI)%(2*Math.PI);
-      if(en>sn ? (norm>=sn&&norm<en) : (norm>=sn||norm<en))return i;
-    }
-    return -1;
-  }
-
-  pieCanvas.style.cursor='default';
-  pieCanvas.addEventListener('mousemove',e=>{
-    const rect=pieCanvas.getBoundingClientRect();
-    const idx=sliceAt(e.clientX-rect.left,e.clientY-rect.top);
-    pieCanvas.style.cursor=idx>=0?'pointer':'default';
-    if(idx!==hoveredIdx){hoveredIdx=idx;triggerAnim();}
-  });
-  pieCanvas.addEventListener('mouseleave',()=>{
-    if(hoveredIdx!==-1){hoveredIdx=-1;triggerAnim();}
-    pieCanvas.style.cursor='default';
-  });
-  pieCanvas.addEventListener('click',e=>{
-    const rect=pieCanvas.getBoundingClientRect();
-    const idx=sliceAt(e.clientX-rect.left,e.clientY-rect.top);
-    if(idx>=0)location.href=`/projects/${slices[idx].slug}/`;
-  });
   const maxSec=pd[0].seconds||1;
-  legend.innerHTML='';
+  let html='';
   pd.forEach(p=>{
-    const pct=Math.round(p.seconds/total*100);
-    const barW=Math.round(p.seconds/maxSec*100);
-    legend.innerHTML+=`<div class="pie-leg-item" onclick="location.href='/projects/${p.slug}/'">
-      <div class="pie-leg-dot" style="background:${p.color}"></div>
-      <div class="pie-leg-name">${p.name}</div>
-      <div class="pie-leg-bar"><div class="pie-leg-fill" style="width:${barW}%;background:${p.color}"></div></div>
-      <div class="pie-leg-time">${fmt(p.seconds)}</div>
-      <div class="pie-leg-pct">${pct}%</div>
+    const pct=Math.round(p.seconds/maxSec*100);
+    html+=`<a class="dur-row" href="/projects/${p.slug}/">
+      <div class="dur-name">${p.name}</div>
+      <div class="dur-bar-wrap"><div class="dur-bar" style="width:${pct}%;background:${p.color}"></div></div>
+      <div class="dur-time">${fmt(p.seconds)}</div>
+    </a>`;
+  });
+  durList.innerHTML=html;
+}
+
+// ── Pizza de linguagens (estático, sem animação) ────────────────────────
+const LANG_COLORS={
+  Python:'#3776ab',JavaScript:'#f7df1e',TypeScript:'#3178c6',
+  Go:'#00add8',Rust:'#ce422b',Java:'#007396',Kotlin:'#7f52ff',
+  Ruby:'#cc342d',PHP:'#8892be','C#':'#68217a',Swift:'#fa7343',
+  Dart:'#0175c2','C++':'#00599c',C:'#a8b9cc',HTML:'#e34f26',
+  CSS:'#1572b6',Elixir:'#9b59b6',Scala:'#dc322f',
+};
+const LANG_FB=['#7c6af7','#f7a26a','#6af7a2','#f76a6a','#a26af7','#6af7f7','#f7f76a'];
+function lColor(name,i){return LANG_COLORS[name]||LANG_FB[i%LANG_FB.length];}
+
+const langCanvas=document.getElementById('lang-pie');
+const langLegend=document.getElementById('lang-legend');
+const langNoData=document.getElementById('lang-nodata');
+
+if(langData.length){
+  const ctx=langCanvas.getContext('2d');
+  const cx=90,cy=90,r=84;
+  const total=langData.reduce((s,d)=>s+d.seconds,0)||1;
+  let angle=-Math.PI/2;
+  langData.forEach((d,i)=>{
+    const slice=(d.seconds/total)*2*Math.PI;
+    const color=lColor(d.language,i);
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,r,angle,angle+slice);
+    ctx.closePath();
+    ctx.fillStyle=color;
+    ctx.fill();
+    if(langData.length>1){ctx.strokeStyle='#0d0f14';ctx.lineWidth=2;ctx.stroke();}
+    angle+=slice;
+  });
+  let legHtml='';
+  langData.forEach((d,i)=>{
+    const color=lColor(d.language,i);
+    const pct=Math.round(d.seconds/total*100);
+    legHtml+=`<div class="lang-row">
+      <span class="lang-dot" style="background:${color}"></span>
+      <span class="lang-name">${d.language}</span>
+      <span class="lang-time">${fmt(d.seconds)}</span>
+      <span class="lang-pct">${pct}%</span>
     </div>`;
   });
+  langLegend.innerHTML=legHtml;
 }else{
-  pieCanvas.style.display='none';
+  langCanvas.style.display='none';
+  langNoData.style.display='';
 }
-// ── Tabela de projetos individuais ─────────────────────────────────────
-const allPd=[...projData].sort((a,b)=>b.seconds-a.seconds);
-const totalAll=allPd.reduce((s,p)=>s+p.seconds,0)||1;
-const tbl=document.getElementById('projects-table');
-if(allPd.length){
-  let html='<div class="proj-table">';
-  allPd.forEach(p=>{
-    const pct=Math.round(p.seconds/totalAll*100);
-    const t=p.technologies||{};
-    const tags=[
-      ...(t.backend||[]).map(x=>`<span class="ptag ptag-be">${x}</span>`),
-      ...(t.frontend||[]).map(x=>`<span class="ptag ptag-fe">${x}</span>`),
-      ...(t.quality||[]).map(x=>`<span class="ptag ptag-q">${x}</span>`),
-    ].join('');
-    html+=`<div class="proj-row" onclick="location.href='/projects/${p.slug}/'">
-      <div class="proj-row-left">
-        <div class="proj-dot" style="background:${p.color}"></div>
-        <div class="proj-info">
-          <div class="proj-name">${p.name}</div>
-          ${tags?`<div class="proj-tags">${tags}</div>`:''}
-        </div>
-      </div>
-      <div class="proj-row-right">
-        <div class="proj-bar-wrap"><div class="proj-bar-fill" style="width:${pct}%;background:${p.color}"></div></div>
-        <div class="proj-meta">
-          <span class="proj-time">${fmt(p.seconds)}</span>
-          <span class="proj-sessions">${p.sessions} sessão(ões)</span>
-          <span class="proj-pct">${pct}%</span>
-        </div>
-      </div>
-    </div>`;
-  });
-  html+='</div>';
-  tbl.innerHTML=html;
-}
+
+// Durações das sessões recentes
 document.querySelectorAll('[data-secs]').forEach(el=>{el.textContent=fmt(parseInt(el.dataset.secs));});
 </script>
 <style>
-.pie-layout{display:flex;gap:40px;align-items:center}
-.pie-wrap{flex-shrink:0}
-.pie-legend{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
-.pie-leg-item{display:flex;align-items:center;gap:12px}
-.pie-leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
-.pie-leg-name{font-size:13px;font-weight:500;min-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pie-leg-bar{flex:1;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;min-width:60px}
-.pie-leg-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1)}
-.pie-leg-time{font-size:12px;font-family:var(--mono);color:var(--text2);min-width:64px;text-align:right;flex-shrink:0}
-.pie-leg-pct{font-size:11px;font-family:var(--mono);color:var(--text3);min-width:36px;text-align:right;flex-shrink:0}
-@media(max-width:700px){.pie-layout{flex-direction:column}.pie-wrap{align-self:center}}
-.proj-table{display:flex;flex-direction:column;gap:8px}
-.proj-row{display:flex;align-items:center;gap:16px;padding:12px 14px;border-radius:8px;background:var(--bg2);cursor:pointer;transition:background .15s}
-.proj-row:hover{background:var(--bg3)}
-.proj-row-left{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:0}
-.proj-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px}
-.proj-info{flex:1;min-width:0}
-.proj-name{font-size:14px;font-weight:600;color:var(--text1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.proj-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
-.ptag{font-size:10px;font-family:var(--mono);padding:2px 7px;border-radius:10px;font-weight:500}
-.ptag-be{background:rgba(99,179,237,.12);color:#63b3ed}
-.ptag-fe{background:rgba(252,211,77,.12);color:#f6c90e}
-.ptag-q{background:rgba(0,212,170,.12);color:#00d4aa}
-.proj-row-right{flex-shrink:0;width:260px;display:flex;flex-direction:column;gap:5px}
-.proj-bar-wrap{height:5px;background:var(--bg3);border-radius:3px;overflow:hidden}
-.proj-bar-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1)}
-.proj-meta{display:flex;align-items:center;gap:8px;font-family:var(--mono)}
-.proj-time{font-size:13px;color:var(--accent);font-weight:600;flex:1}
-.proj-sessions{font-size:11px;color:var(--text3)}
-.proj-pct{font-size:11px;color:var(--text3);min-width:30px;text-align:right}
-@media(max-width:700px){.proj-row{flex-direction:column;align-items:stretch}.proj-row-right{width:100%}}
+/* ── Split panel ────────────────────────────────────────────────── */
+.dash-split{display:grid;grid-template-columns:3fr 2fr}
+.dash-col-left{padding:24px;border-right:1px solid var(--border)}
+.dash-col-right{padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px}
+@media(max-width:900px){
+  .dash-split{display:flex;flex-direction:column}
+  .dash-col-left{border-right:none;border-bottom:1px solid var(--border)}
+  .dash-col-right{align-items:flex-start}
+}
+
+/* ── Barras de projeto ──────────────────────────────────────────── */
+.dur-row{display:flex;align-items:center;gap:10px;padding:7px 8px;margin:0 -8px;border-radius:6px;text-decoration:none;color:inherit;transition:background .12s;cursor:pointer}
+.dur-row:hover{background:var(--bg3)}
+.dur-name{font-size:13px;font-weight:500;width:140px;min-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text1)}
+.dur-bar-wrap{flex:1;height:8px;background:var(--bg3);border-radius:4px;overflow:hidden;min-width:60px}
+.dur-bar{height:100%;border-radius:4px;transition:width .8s cubic-bezier(.4,0,.2,1)}
+.dur-time{font-size:12px;font-family:var(--mono);color:var(--text2);min-width:64px;text-align:right}
+
+/* ── Pizza de linguagens ────────────────────────────────────────── */
+.lang-row{display:flex;align-items:center;gap:8px;padding:4px 0}
+.lang-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.lang-name{font-size:13px;font-weight:500;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lang-time{font-size:12px;font-family:var(--mono);color:var(--text2);min-width:54px;text-align:right}
+.lang-pct{font-size:11px;font-family:var(--mono);color:var(--text3);min-width:32px;text-align:right}
+
+/* ── Day detail ─────────────────────────────────────────────────── */
 .heatmap-day{cursor:default}
 .heatmap-day[data-level]{cursor:pointer}
 .heatmap-day-active{outline:2px solid var(--accent);outline-offset:1px;border-radius:3px}

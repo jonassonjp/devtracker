@@ -8,7 +8,7 @@ if [[ -z "$NICKNAME" ]]; then
   exit 1
 fi
 
-start-session "$NICKNAME"
+start-session "$NICKNAME" --no-claude
 
 trap "end-session $NICKNAME" EXIT
 

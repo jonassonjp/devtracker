@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # devtracker — central hub: help + aliases para todos os comandos
 
+# Diretório real deste script (resolve symlinks)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 BOLD="\e[1m"
 DIM="\e[2m"
 CYAN="\e[36m"
@@ -69,7 +72,7 @@ case "$CMD" in
     exec reset-data "${@:2}"
     ;;
   scan-tech|scan-technologies)
-    exec scan-technologies "${@:2}"
+    exec "$SCRIPT_DIR/scan-technologies" "${@:2}"
     ;;
   web)
     URL="http://localhost:7000"

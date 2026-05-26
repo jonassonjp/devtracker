@@ -44,7 +44,32 @@ devtracker web      — verifica se servidor está ativo, inicia se necessário,
 - Hoje / Esta semana / Total também são `card-link` → todos levam para `/tempo/`
 - A classe `card-link` está em `base.html`: transforma qualquer `<a class="card card-link">` em card com hover verde
 
-### Gráfico de pizza (donut)
+### Seção "Duração por Projeto" + "Linguagens" (layout split 3:2)
+- **CSS grid** `grid-template-columns:3fr 2fr` na classe `.dash-split` dentro de uma `.section` com `padding:0;overflow:hidden`
+- **Esquerda** — barras horizontais clicáveis por projeto: `.dur-row` (link), `.dur-name` (140px), `.dur-bar-wrap` (flex), `.dur-bar` colorido com `p.color`, `.dur-time` (mono)
+  - Barra proporcional ao projeto com mais tempo (`pct = seconds/maxSec*100`)
+  - Cada barra usa exatamente a mesma cor do projeto (`p.color`) — consistência visual
+- **Direita** — pizza estática de linguagens (sem animação, sem donut hole):
+  - Canvas 180×180, `cx=cy=90, r=84`; desenho com `moveTo(cx,cy)` (pizza cheia, não donut)
+  - Cores por nome de linguagem via `LANG_COLORS` dict; fallback `LANG_FB[]` para linguagens não mapeadas
+  - Legenda abaixo: `.lang-row` (dot + nome + tempo + percentual)
+  - Mostra mensagem de placeholder se nenhum projeto tiver `language` cadastrado
+
+### Campo `language` no modelo Project
+- `Project.language` (CharField, 100) — linguagem **primária** (uma por projeto, ex: "Python", "TypeScript")
+- Usado para agregar tempo por linguagem no dashboard: `language_totals[lang] += p.total_seconds`
+- `project_data` e `language_data` são computados em **uma única passagem** sobre `projects` em `views.py`
+- `language_data` passado ao template como JSON: `[{"language": "Python", "seconds": 123}, ...]`
+
+### scan-tech e detecção de linguagem
+- `commands/_lib.py` — `detect_primary_language_from_techs(techs)` percorre `_LANG_PRIORITY` comparando `backend + frontend` detectados
+- `_LANG_PRIORITY` = `[Python, Go, Rust, Ruby, PHP, Java, Kotlin, Elixir, Scala, C#, Swift, Dart, TypeScript, JavaScript, C++, C]`
+- `scan-technologies` detecta e salva `project.language` junto com `project.technologies` em **um único `project.save()`**
+- Fluxo: detecta → mostra sugestão → prompt de confirmação/edição → salva
+- **Bugfix de PATH**: `commands/devtracker` usa `SCRIPT_DIR` + `exec "$SCRIPT_DIR/scan-technologies"` em vez de `exec scan-technologies` — garante que `_lib.py` é encontrado pelo `sys.path.insert(0, dirname(__file__))` do script
+
+### Gráfico de pizza (donut) — REMOVIDO do dashboard principal
+O donut animado foi substituído pelas barras horizontais. Lógica original documentada abaixo para referência futura:
 - Canvas 240×240, centro cx=cy=120, raio externo r=100, raio interno ri=58
 - Cada fatia é um **setor anular** (`arc` externo + `arc` interno invertido) — nunca `moveTo(centro)` no desenho da fatia
 - Efeito hover: fatia desliza 14px para fora via `requestAnimationFrame` (ease-out, fator 0.18/frame)

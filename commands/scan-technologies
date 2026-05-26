@@ -12,7 +12,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import detect_project_technologies, django_setup
+from _lib import (
+    detect_primary_language_from_techs,
+    detect_project_technologies,
+    django_setup,
+)
 
 django_setup()
 
@@ -113,11 +117,43 @@ def scan_project(project: Project) -> None:
         print("  📝  Tecnologias ajustadas:")
         _show_techs(techs)
 
-    # Salva no banco
+    # ── Detecta e confirma linguagem primária ──────────────────────────────
+    detected_lang = detect_primary_language_from_techs(techs)
+    current_lang = (project.language or "").strip()
+    # Prioriza a detecção automática; caso não encontre, mantém o valor atual
+    suggested_lang = detected_lang or current_lang
+
+    print()
+    if detected_lang:
+        msg = f"  🏷️  Linguagem primária detectada: {detected_lang}"
+        if current_lang and current_lang != detected_lang:
+            msg += f"  (atual no banco: {current_lang!r})"
+        print(msg)
+    elif current_lang:
+        print(f"  🏷️  Linguagem atual: {current_lang!r} (nenhuma nova detectada)")
+    else:
+        print("  🏷️  Nenhuma linguagem detectada automaticamente.")
+
+    if suggested_lang:
+        print(f"  Confirma linguagem? [Enter={suggested_lang!r}] ou escreva outra:")
+    else:
+        print("  Informe a linguagem principal (ou Enter para pular):")
+
+    try:
+        lang_input = input("  > ").strip()
+    except EOFError:
+        lang_input = ""
+
+    final_lang = lang_input if lang_input else suggested_lang
+    project.language = final_lang
+
+    # Salva no banco (technologies + language numa única chamada)
     project.technologies = techs
     project.save()
     print()
-    print(f"  ✅  Banco atualizado para: {project.name}")
+    print(f"  ✅  Banco atualizado: {project.name}")
+    if project.language:
+        print(f"       Linguagem: {project.language}")
 
 
 def interactive_menu() -> Project:
