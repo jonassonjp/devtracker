@@ -7,7 +7,6 @@ from _lib import django_setup, fmt_time
 
 django_setup()
 
-from django.utils import timezone
 
 from tracker.models import Project, Session
 
@@ -20,16 +19,32 @@ def show_menu():
 
     active_session = Session.objects.filter(ended_at__isnull=True).first()
 
+    # Larguras dinâmicas de colunas
+    num_width = len(str(len(projects)))
+    name_width = max((len(p.name) for p in projects), default=4)
+    name_width = max(name_width, len("Nome"))
+    nick_width = max((len(p.nickname or "") for p in projects), default=7)
+    nick_width = max(nick_width, len("Apelido"))
+    sep_width = num_width + 2 + name_width + 2 + nick_width + 10
+    sep_width = max(sep_width, 38)
+
     print()
     print("⬡  DevTracker — projetos")
-    print("━" * 38)
+    print("━" * sep_width)
+    # Cabeçalho
+    print(f"  {'#':{num_width}}  {'Nome':{name_width}}  Apelido")
+    print()
     for i, p in enumerate(projects, 1):
         indicator = (
-            " ▶ ativa" if active_session and active_session.project_id == p.id else ""
+            "  ▶ ativa" if active_session and active_session.project_id == p.id else ""
         )
-        print(f"  {i}. {p.name}{indicator}")
-    print("  0. Sair")
-    print("━" * 38)
+        nickname = p.nickname or "—"
+        print(
+            f"  {i:{num_width}}  {p.name:{name_width}}  {nickname:{nick_width}}{indicator}"
+        )
+    print()
+    print(f"  {'0':{num_width}}  Sair")
+    print("━" * sep_width)
 
     try:
         raw = input("Escolha o número do projeto: ").strip()
@@ -77,7 +92,7 @@ def handle_project(project, active_session):
 
     if action == "1":
         if has_active:
-            start = timezone.localtime(active_session.started_at).strftime("%H:%M")
+            start = active_session.started_at.strftime("%H:%M")
             elapsed = fmt_time(active_session.total_seconds)
             print(f"▶  Sessão ativa desde {start} ({elapsed} acumulados)")
             try:
