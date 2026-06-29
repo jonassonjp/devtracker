@@ -22,7 +22,7 @@ POST /api/stop-server/ | POST /api/end-session/ | GET /api/status/
 ## Comandos globais (em ~/.local/bin/)
 
 ### Hub central
-devtracker          — help + aliases para todos os comandos
+devtracker          — sem parâmetros: executa `list` (projetos cadastrados)
 
 ### Fluxo principal
 devtracker dev <ap> — sessão + Claude Code + encerra ao sair (= claude-dev)

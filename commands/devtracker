@@ -21,15 +21,18 @@ show_help() {
   echo -e "  ${DIM}  Inicia sessão + abre Claude Code + encerra ao sair${RESET}"
   echo ""
   echo -e "${BOLD}COMANDOS${RESET}"
+  echo -e "  ${CYAN}devtracker active${RESET}             Lista sessões ativas"
   echo -e "  ${CYAN}devtracker new    <apelido>${RESET}   Cadastra novo projeto"
   echo -e "  ${CYAN}devtracker start  <apelido>${RESET}   Inicia sessão de trabalho"
   echo -e "  ${CYAN}devtracker end    [apelido]${RESET}   Encerra sessão (+ backup + resumo IA)"
   echo -e "  ${CYAN}devtracker server${RESET}             Liga servidor — modo teste"
   echo -e "  ${CYAN}devtracker stop  ${RESET}             Desliga servidor — volta modo código"
-  echo -e "  ${CYAN}devtracker list  ${RESET}             Lista projetos cadastrados"
+  echo -e "  ${CYAN}devtracker list  ${RESET}             Lista projetos cadastrados ${DIM}(padrão sem parâmetros)${RESET}"
   echo -e "  ${CYAN}devtracker reset  [apelido]${RESET}   Apaga dados (cuidado!)"
   echo -e "  ${CYAN}devtracker web   ${RESET}             Abre dashboard no browser"
   echo -e "  ${CYAN}devtracker scan-tech [apelido]${RESET} Escaneia e atualiza tecnologias"
+  echo -e "  ${CYAN}devtracker dump   [arquivo]${RESET}   Faz dump do banco de dados para arquivo"
+  echo -e "  ${CYAN}devtracker restore <arquivo>${RESET}  Restaura o banco de dados a partir de um dump"
   echo ""
   echo -e "${BOLD}OPÇÕES${RESET}"
   echo -e "  ${YELLOW}devtracker help${RESET}              Mostra esta ajuda"
@@ -41,11 +44,24 @@ show_help() {
   echo ""
 }
 
+if [ $# -eq 0 ]; then
+  exec projects
+fi
+
 CMD="${1:-help}"
 
 case "$CMD" in
   help|--help|-h|"")
     show_help
+    ;;
+  active|status-active)
+    exec "$SCRIPT_DIR/projects-active" "${@:2}"
+    ;;
+  dump|dump-db)
+    exec "$SCRIPT_DIR/dump-db" "${@:2}"
+    ;;
+  restore|restore-db)
+    exec "$SCRIPT_DIR/restore-db" "${@:2}"
     ;;
   dev)
     exec claude-dev "${@:2}"
