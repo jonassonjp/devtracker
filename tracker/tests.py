@@ -37,6 +37,13 @@ cmd_start_session = load_command("start-session")
 cmd_end_session = load_command("end-session")
 cmd_reset_data = load_command("reset-data")
 
+import _lib
+
+import commands._lib
+
+_lib.last_real_activity = lambda path: None
+commands._lib.last_real_activity = lambda path: None
+
 
 @contextmanager
 def captured_output():
@@ -72,8 +79,7 @@ def make_session(project, started_at=None, ended_at=None):
 
 
 class TestNewProject(TestCase):
-    @patch("subprocess.Popen")
-    def test_cria_com_todos_os_parametros(self, _):
+    def test_cria_com_todos_os_parametros(self):
         with patch(
             "sys.argv",
             [
@@ -92,15 +98,13 @@ class TestNewProject(TestCase):
         self.assertEqual(proj.name, "Meu App")
         self.assertEqual(proj.path, "/tmp")
 
-    @patch("subprocess.Popen")
-    def test_nickname_derivado_do_nome_quando_omitido(self, _):
+    def test_nickname_derivado_do_nome_quando_omitido(self):
         with patch("sys.argv", ["new-project", "--name", "Meu Projeto"]):
             with captured_output():
                 cmd_new_project.main()
         self.assertTrue(Project.objects.filter(nickname="meu-projeto").exists())
 
-    @patch("subprocess.Popen")
-    def test_diretorio_atual_quando_dir_omitido(self, _):
+    def test_diretorio_atual_quando_dir_omitido(self):
         with patch("sys.argv", ["new-project", "--name", "App", "--nickname", "app"]):
             with captured_output():
                 cmd_new_project.main()
@@ -136,8 +140,7 @@ class TestNewProject(TestCase):
                     cmd_new_project.main()
         self.assertEqual(cm.exception.code, 1)
 
-    @patch("subprocess.Popen")
-    def test_modo_interativo_com_todos_os_defaults(self, _):
+    def test_modo_interativo_com_todos_os_defaults(self):
         # name digitado, apelido e dir confirmados com Enter; "n" pula detecção de tecnologias
         with patch("sys.argv", ["new-project"]):
             with patch(
@@ -147,8 +150,7 @@ class TestNewProject(TestCase):
                     cmd_new_project.main()
         self.assertTrue(Project.objects.filter(nickname="projeto-interativo").exists())
 
-    @patch("subprocess.Popen")
-    def test_modo_interativo_com_nickname_customizado(self, _):
+    def test_modo_interativo_com_nickname_customizado(self):
         with patch("sys.argv", ["new-project"]):
             with patch(
                 "builtins.input", side_effect=["Meu Projeto", "meuprojeto", "/tmp", "n"]
@@ -166,16 +168,6 @@ class TestNewProject(TestCase):
         self.assertEqual(cm.exception.code, 1)
         self.assertFalse(Project.objects.exists())
 
-    @patch("subprocess.Popen")
-    def test_pycharm_e_aberto_apos_criacao(self, mock_popen):
-        with patch(
-            "sys.argv",
-            ["new-project", "--name", "App", "--nickname", "app", "--dir", "/tmp"],
-        ):
-            with captured_output():
-                cmd_new_project.main()
-        mock_popen.assert_called_once()
-
 
 # ═══════════════════════════════════════════════════════════
 # start-session
@@ -183,8 +175,7 @@ class TestNewProject(TestCase):
 
 
 class TestStartSession(TestCase):
-    @patch("subprocess.Popen")
-    def test_cria_sessao_para_projeto_valido(self, _):
+    def test_cria_sessao_para_projeto_valido(self):
         make_project(nickname="myapp")
         with patch("sys.argv", ["start-session", "myapp"]):
             with captured_output():
@@ -196,8 +187,7 @@ class TestStartSession(TestCase):
             1,
         )
 
-    @patch("subprocess.Popen")
-    def test_cria_evento_session_start(self, _):
+    def test_cria_evento_session_start(self):
         make_project(nickname="myapp")
         with patch("sys.argv", ["start-session", "myapp"]):
             with captured_output():
@@ -211,8 +201,7 @@ class TestStartSession(TestCase):
                     cmd_start_session.main()
         self.assertEqual(cm.exception.code, 1)
 
-    @patch("subprocess.Popen")
-    def test_auto_fecha_sessao_do_mesmo_dia_no_now(self, _):
+    def test_auto_fecha_sessao_do_mesmo_dia_no_now(self):
         project = make_project(nickname="myapp")
         before = timezone.now()
         sessao_aberta = make_session(project)
@@ -227,8 +216,7 @@ class TestStartSession(TestCase):
         self.assertGreaterEqual(sessao_aberta.ended_at, before)
         self.assertLessEqual(sessao_aberta.ended_at, after)
 
-    @patch("subprocess.Popen")
-    def test_auto_fecha_sessao_de_dia_anterior_as_2359(self, _):
+    def test_auto_fecha_sessao_de_dia_anterior_as_2359(self):
         project = make_project(nickname="myapp")
         ontem = timezone.now() - timedelta(days=1)
         sessao_aberta = make_session(project, started_at=ontem)
@@ -244,8 +232,7 @@ class TestStartSession(TestCase):
         self.assertEqual(encerrado.minute, 59)
         self.assertEqual(encerrado.date(), timezone.localtime(ontem).date())
 
-    @patch("subprocess.Popen")
-    def test_nova_sessao_criada_apos_auto_fechamento(self, _):
+    def test_nova_sessao_criada_apos_auto_fechamento(self):
         project = make_project(nickname="myapp")
         make_session(project)
 
@@ -258,21 +245,27 @@ class TestStartSession(TestCase):
             Session.objects.filter(project=project, ended_at__isnull=True).count(), 1
         )
 
-    @patch("subprocess.Popen")
-    def test_pycharm_aberto_quando_diretorio_existe(self, mock_popen):
-        make_project(nickname="myapp", path="/tmp")
-        with patch("sys.argv", ["start-session", "myapp"]):
-            with captured_output():
-                cmd_start_session.main()
-        self.assertEqual(len(mock_popen.call_args_list), 1)
+    def test_cd_para_diretorio_do_projeto_quando_existe(self):
+        original_cwd = os.getcwd()
+        try:
+            make_project(nickname="myapp", path="/tmp")
+            with patch("sys.argv", ["start-session", "myapp"]):
+                with captured_output():
+                    cmd_start_session.main()
+            self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath("/tmp"))
+        finally:
+            os.chdir(original_cwd)
 
-    @patch("subprocess.Popen")
-    def test_pycharm_nao_aberto_quando_diretorio_inexistente(self, mock_popen):
-        make_project(nickname="myapp", path="/tmp/pasta-que-nao-existe-xyz")
-        with patch("sys.argv", ["start-session", "myapp"]):
-            with captured_output():
-                cmd_start_session.main()
-        self.assertEqual(len(mock_popen.call_args_list), 0)
+    def test_nao_muda_diretorio_quando_path_inexistente(self):
+        original_cwd = os.getcwd()
+        try:
+            make_project(nickname="myapp", path="/tmp/pasta-que-nao-existe-xyz")
+            with patch("sys.argv", ["start-session", "myapp"]):
+                with captured_output():
+                    cmd_start_session.main()
+            self.assertEqual(os.getcwd(), original_cwd)
+        finally:
+            os.chdir(original_cwd)
 
 
 # ═══════════════════════════════════════════════════════════

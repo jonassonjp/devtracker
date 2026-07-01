@@ -10,6 +10,13 @@ fi
 
 start-session "$NICKNAME" --no-claude
 
+PROJECT_DIR="$(project-path "$NICKNAME" 2>/dev/null || true)"
+if [[ -n "$PROJECT_DIR" && -d "$PROJECT_DIR" ]]; then
+  cd "$PROJECT_DIR"
+else
+  echo "⚠️   Diretório do projeto não encontrado — Claude Code será aberto na pasta atual." >&2
+fi
+
 trap "end-session $NICKNAME" EXIT
 
 claude

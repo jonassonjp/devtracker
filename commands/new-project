@@ -5,7 +5,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import detect_project_technologies, django_setup, open_pycharm
+from _lib import detect_project_technologies, django_setup
 
 django_setup()
 
@@ -505,9 +505,6 @@ def main():
     else:
         print(f"⚠️   Diretório não encontrado: {directory}")
         print("    O padrão de qualidade e documentação não foram verificados.")
-
-    if not open_pycharm(directory):
-        print(f"⚠️   PyCharm não encontrado. Abra manualmente: {directory}")
 
 
 if __name__ == "__main__":

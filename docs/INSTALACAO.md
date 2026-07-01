@@ -5,7 +5,6 @@
 - Python 3.10 ou superior
 - Git configurado
 - `~/.local/bin` no seu `PATH`
-- PyCharm com o comando `charm` disponível (JetBrains Toolbox)
 - Claude Code instalado (`npm install -g @anthropic-ai/claude-code`) — necessário para `devtracker dev`
 
 ## Passo a passo

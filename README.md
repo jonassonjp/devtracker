@@ -6,7 +6,7 @@ Rastreador de tempo de desenvolvimento pessoal. Registra quanto tempo você pass
 
 Os comandos de terminal gravam diretamente no banco de dados SQLite — **sem precisar que o servidor esteja rodando**. O servidor (`run-server`) é usado apenas para visualizar o dashboard no navegador.
 
-Ao iniciar uma sessão, o PyCharm é aberto automaticamente no diretório do projeto.
+Ao iniciar uma sessão, o terminal muda automaticamente (`cd`) para o diretório do projeto — e é a partir dali que o Claude Code é aberto, se solicitado.
 
 ## Interface web
 
@@ -36,7 +36,7 @@ devtracker new --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
 devtracker dev minhaapi
 
 # Ou manualmente:
-devtracker start minhaapi   # inicia sessão + abre PyCharm
+devtracker start minhaapi   # inicia sessão + cd no diretório do projeto
 # ... trabalha ...
 devtracker end              # encerra sessão + backup + resumo via IA
 ```
@@ -69,12 +69,13 @@ devtracker end              # encerra sessão + backup + resumo via IA
 ```
 devtracker/
 ├── commands/          # Scripts dos comandos globais
-│   ├── _lib.py        # Utilitários compartilhados (Django setup, PyCharm, IA)
+│   ├── _lib.py        # Utilitários compartilhados (Django setup, IA)
 │   ├── devtracker     # Hub central com help e aliases
 │   ├── claude-dev     # Fluxo completo: sessão + Claude Code
 │   ├── new-project
 │   ├── start-session
 │   ├── end-session
+│   ├── project-path   # Resolve o diretório de um projeto pelo apelido
 │   ├── run-server
 │   ├── stop-server
 │   ├── projects

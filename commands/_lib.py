@@ -142,28 +142,6 @@ def django_setup():
     django.setup()
 
 
-def open_pycharm(directory):
-    candidates = ["charm", "pycharm", "pycharm-professional", "pycharm-community"]
-
-    toolbox_scripts = os.path.expanduser("~/.local/share/JetBrains/Toolbox/scripts")
-    if os.path.isdir(toolbox_scripts):
-        for name in sorted(os.listdir(toolbox_scripts)):
-            if "pycharm" in name.lower():
-                candidates.append(os.path.join(toolbox_scripts, name))
-
-    for cmd in candidates:
-        try:
-            subprocess.Popen(
-                [cmd, directory],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return True
-        except (FileNotFoundError, PermissionError):
-            continue
-    return False
-
-
 def _extract_text_content(content):
     if isinstance(content, str):
         return [content.strip()] if content.strip() else []

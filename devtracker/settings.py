@@ -40,7 +40,13 @@ TEMPLATES = [
 ]
 WSGI_APPLICATION = "devtracker.wsgi.application"
 DATABASES = {
-    "default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}
+    "default": {
+        "ENGINE": "django.db.backends.sqlite3",
+        "NAME": BASE_DIR / "db.sqlite3",
+        "TEST": {
+            "NAME": BASE_DIR / "test_devtracker.sqlite3",
+        },
+    }
 }
 LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Fortaleza"

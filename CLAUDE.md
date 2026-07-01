@@ -37,6 +37,22 @@ devtracker list     — projects
 devtracker reset    — reset-data
 devtracker web      — verifica se servidor está ativo, inicia se necessário, e abre dashboard no browser
 
+## Ativação de projeto — cd automático (sem PyCharm)
+
+Nenhum comando abre mais o PyCharm. Ao ativar um projeto (`devtracker start` ou `devtracker dev`),
+o fluxo muda o diretório de trabalho (`cd`) para `project.path` antes de qualquer outra ação —
+independentemente de estar rodando de dentro de `~/workspace/<projeto>` ou de qualquer outra pasta.
+
+- **`start-session`** (`commands/start-session`) — após ativar a sessão, se `project.path` existir,
+  faz `os.chdir(project.path)` imediatamente. Só depois pergunta se deseja iniciar o Claude Code
+  (já dentro da pasta do projeto).
+- **`claude-dev`** (`commands/claude-dev`, usado por `devtracker dev`) — como roda como processo bash
+  separado do `start-session`, não herda o `chdir` do Python. Por isso resolve o diretório do projeto
+  via `commands/project-path <apelido>` (novo comando, só imprime `project.path` ou sai com código 1)
+  e faz `cd` no próprio script bash antes de chamar `claude`.
+- **`new-project`** não abre mais nada após cadastrar — só imprime o diretório configurado.
+- `_lib.py` não tem mais `open_pycharm()` — foi removido, não substituído.
+
 ## Dashboard — comportamentos visuais
 
 ### Cards de resumo

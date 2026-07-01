@@ -30,7 +30,7 @@ echo "🔧  Instalando comandos globais em $BIN_DIR..."
 mkdir -p "$BIN_DIR"
 
 # Comandos Python — executados via virtualenv
-for CMD in new-project start-session end-session reset-data; do
+for CMD in new-project start-session end-session reset-data project-path; do
   cat > "$BIN_DIR/$CMD" << WRAPPER
 #!/usr/bin/env bash
 export DEVTRACKER_DIR="$DEVTRACKER_DIR"

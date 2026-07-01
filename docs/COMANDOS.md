@@ -26,8 +26,9 @@ devtracker dev <apelido>
 
 **Equivalente a:**
 1. `devtracker start <apelido>`
-2. `claude` (Claude Code)
-3. `devtracker end <apelido>` — executado automaticamente ao fechar o Claude
+2. `cd` para o diretório do projeto
+3. `claude` (Claude Code)
+4. `devtracker end <apelido>` — executado automaticamente ao fechar o Claude
 
 ---
 
@@ -54,7 +55,6 @@ devtracker new
 **Comportamento:**
 - Sem nenhum parâmetro: modo interativo — pergunta nome, apelido e diretório
 - Com parâmetros: modo direto, sem prompts
-- Após criar, abre o PyCharm no diretório informado
 - Apelidos duplicados ou com caracteres especiais são rejeitados
 
 **Exemplos:**
@@ -69,7 +69,7 @@ devtracker new                         # modo interativo
 
 ## devtracker start
 
-Inicia uma sessão de trabalho e abre o PyCharm no diretório do projeto.
+Inicia uma sessão de trabalho e muda o diretório de trabalho (`cd`) para a pasta do projeto.
 
 ```bash
 devtracker start <apelido>
@@ -77,7 +77,8 @@ devtracker start <apelido>
 
 **Comportamento:**
 - Registra a hora de início no banco de dados
-- Abre o PyCharm com o diretório do projeto
+- Muda o diretório de trabalho do processo (`cd`) para a pasta do projeto, se ela existir
+- Pergunta se deseja iniciar o Claude Code (já dentro da pasta do projeto)
 - Se houver outra sessão aberta, ela é encerrada automaticamente:
   - Sessão do **mesmo dia** → encerrada no momento atual
   - Sessão de **dia anterior** → encerrada às 23:59 daquele dia
@@ -198,7 +199,7 @@ devtracker new --name "Minha API" --nickname minhaapi --dir ~/workspace/minhaapi
 devtracker dev minhaapi        # inicia sessão + Claude Code + encerra ao sair
 
 # Ou manualmente:
-devtracker start minhaapi      # inicia sessão + abre PyCharm
+devtracker start minhaapi      # inicia sessão + cd no diretório do projeto
 # ... trabalha no código ...
 devtracker server              # liga servidor para testar
 # ... testa ...

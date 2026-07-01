@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,7 +18,8 @@ def show_menu():
         print("ℹ️   Nenhum projeto cadastrado. Rode: new-project")
         sys.exit(0)
 
-    active_session = Session.objects.filter(ended_at__isnull=True).first()
+    active_sessions = Session.objects.filter(ended_at__isnull=True)
+    active_project_ids = {s.project_id: s for s in active_sessions}
 
     # Larguras dinâmicas de colunas
     num_width = len(str(len(projects)))
@@ -35,21 +37,33 @@ def show_menu():
     print(f"  {'#':{num_width}}  {'Nome':{name_width}}  Apelido")
     print()
     for i, p in enumerate(projects, 1):
-        indicator = (
-            "  ▶ ativa" if active_session and active_session.project_id == p.id else ""
-        )
+        indicator = "  ▶ ativa" if p.id in active_project_ids else ""
         nickname = p.nickname or "—"
         print(
             f"  {i:{num_width}}  {p.name:{name_width}}  {nickname:{nick_width}}{indicator}"
         )
     print()
+    print(f"  {'d':{num_width}}  Fazer dump do banco de dados")
+    print(f"  {'r':{num_width}}  Restaurar banco de dados")
     print(f"  {'0':{num_width}}  Sair")
     print("━" * sep_width)
 
     try:
-        raw = input("Escolha o número do projeto: ").strip()
+        raw = input("Escolha a opção: ").strip().lower()
         if raw == "0":
             sys.exit(0)
+        if raw == "d":
+            script_path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "dump-db"
+            )
+            subprocess.run([script_path])
+            return None, None
+        if raw == "r":
+            script_path = os.path.join(
+                os.path.dirname(os.path.abspath(__file__)), "restore-db"
+            )
+            subprocess.run([script_path])
+            return None, None
         idx = int(raw) - 1
         if idx < 0 or idx >= len(projects):
             raise ValueError
@@ -59,11 +73,13 @@ def show_menu():
         print("❌  Opção inválida.")
         return None, None
 
-    return projects[idx], active_session
+    selected_project = projects[idx]
+    project_active_session = active_project_ids.get(selected_project.id)
+    return selected_project, project_active_session
 
 
 def handle_project(project, active_session):
-    has_active = active_session and active_session.project_id == project.id
+    has_active = active_session is not None
 
     print(f"\n  Projeto: {project.name}")
     if has_active:
@@ -118,9 +134,14 @@ def handle_project(project, active_session):
             else:
                 print("ℹ️   Nenhuma alteração.")
         else:
-            if active_session:
-                name = active_session.project.name
-                print(f"⚠️   Sessão ativa de outro projeto será encerrada: {name}")
+            other_active = Session.objects.filter(ended_at__isnull=True).exclude(
+                project=project
+            )
+            if other_active.exists():
+                names = ", ".join(s.project.name for s in other_active)
+                print(
+                    f"ℹ️   Existem outras sessões ativas: {names} (elas continuarão ativas em paralelo)"
+                )
             try:
                 resp = input("Confirmar início de sessão? [S/n] ").strip().lower()
             except EOFError:
@@ -134,9 +155,14 @@ def handle_project(project, active_session):
 
     elif action == "2" and not has_active:
         # Iniciar sessão + Claude Code diretamente
-        if active_session:
-            name = active_session.project.name
-            print(f"⚠️   Sessão ativa de outro projeto será encerrada: {name}")
+        other_active = Session.objects.filter(ended_at__isnull=True).exclude(
+            project=project
+        )
+        if other_active.exists():
+            names = ", ".join(s.project.name for s in other_active)
+            print(
+                f"ℹ️   Existem outras sessões ativas: {names} (elas continuarão ativas em paralelo)"
+            )
         try:
             resp = (
                 input("Confirmar início de sessão + Claude Code? [S/n] ")

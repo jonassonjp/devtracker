@@ -10,6 +10,8 @@ django_setup()
 
 from datetime import datetime
 
+from django.db.models import Q
+
 from tracker.models import Event, Session
 
 
@@ -59,16 +61,26 @@ def main():
 
     print("⬡  DevTracker — encerrando sessão...")
 
-    session = Session.objects.filter(ended_at__isnull=True).first()
-    if not session:
-        print("ℹ️   Nenhuma sessão ativa no momento")
-        return
-
-    if args.nickname and args.nickname != session.project.nickname:
-        active = session.project.nickname
-        given = args.nickname
-        print(f'❌  Sessão ativa é do projeto "{active}", não "{given}"')
-        sys.exit(1)
+    active_sessions = Session.objects.filter(ended_at__isnull=True)
+    if args.nickname:
+        session = active_sessions.filter(
+            Q(project__nickname=args.nickname) | Q(project__slug=args.nickname)
+        ).first()
+        if not session:
+            print(f'❌  Nenhuma sessão ativa para o projeto "{args.nickname}"')
+            sys.exit(1)
+    else:
+        if active_sessions.count() > 1:
+            print("⚠️   Existem múltiplas sessões ativas:")
+            for s in active_sessions:
+                print(f"   - {s.project.nickname or s.project.slug} ({s.project.name})")
+            print("\n❌  Por favor, especifique qual projeto deseja encerrar:")
+            print("   devtracker end <apelido>")
+            sys.exit(1)
+        session = active_sessions.first()
+        if not session:
+            print("ℹ️   Nenhuma sessão ativa no momento")
+            return
 
     end_time = resolve_end_time(session)
 

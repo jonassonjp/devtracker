@@ -51,7 +51,7 @@
 </div>
 <script>
 function fmt(s){const h=Math.floor(s/3600),m=Math.floor((s%3600)/60);if(h>0)return h+'h '+(m>0?m+'m':'');return m+'m';}
-async function pollStatus(){try{const d=await(await fetch('/api/status/')).json();const el=document.getElementById('sidebar-status');if(d.active){const mode=d.in_test_mode?'🔵 testando':'🟢 codando';el.innerHTML=`<div class="active-badge"><div class="pulse"></div>${d.project}</div><div style="font-size:11px;color:var(--text3);margin-top:6px;font-family:var(--mono)">${mode} · ${fmt(d.elapsed_seconds)}</div>`;}else{el.innerHTML='<div class="no-active">— sem sessão ativa</div>';}}catch(e){}}
+async function pollStatus(){try{const d=await(await fetch('/api/status/')).json();const el=document.getElementById('sidebar-status');if(d.active && d.sessions && d.sessions.length > 0){el.innerHTML=d.sessions.map((s,idx)=>{const mode=s.in_test_mode?'🔵 testando':'🟢 codando';const borderStyle=idx<d.sessions.length-1?'border-bottom:1px dashed var(--border);padding-bottom:8px;margin-bottom:8px;':'';return `<div style="${borderStyle}"><div class="active-badge"><div class="pulse"></div>${s.project}</div><div style="font-size:11px;color:var(--text3);margin-top:6px;font-family:var(--mono)">${mode} · ${fmt(s.elapsed_seconds)}</div></div>`;}).join('');}else{el.innerHTML='<div class="no-active">— sem sessão ativa</div>';}}catch(e){}}
 pollStatus();setInterval(pollStatus,30000);
 </script>
 {% block scripts %}{% endblock %}

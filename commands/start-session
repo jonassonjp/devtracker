@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _lib import check_inactivity, django_setup, open_pycharm
+from _lib import check_inactivity, django_setup
 
 django_setup()
 
@@ -62,7 +62,7 @@ def main():
         sys.exit(1)
 
     auto_closed = []
-    for s in Session.objects.filter(ended_at__isnull=True):
+    for s in Session.objects.filter(project=project, ended_at__isnull=True):
         print(f"⚠️   Sessão anterior sem encerramento: {s.project.name}")
         end_time = resolve_orphan_end_time(s)
         s.ended_at = end_time
@@ -85,8 +85,7 @@ def main():
     print(f'   Use "end-session {project.nickname}" ao terminar.')
 
     if project.path and os.path.isdir(project.path):
-        if not open_pycharm(project.path):
-            print("⚠️   PyCharm não encontrado.")
+        os.chdir(project.path)
     elif not project.path:
         print("⚠️   Diretório não configurado. Edite em: run-server → projetos")
     else:
@@ -98,8 +97,6 @@ def main():
         except EOFError:
             resp = "n"
         if resp in ("", "s", "sim", "y", "yes"):
-            if project.path and os.path.isdir(project.path):
-                os.chdir(project.path)
             subprocess.run(["claude"])
             print("\n⬡  Claude encerrado — encerrando sessão automaticamente...")
             os.execvp(

@@ -3,7 +3,7 @@ import re
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import F, Max
+from django.db.models import F, Max, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.text import slugify
@@ -488,7 +488,7 @@ def api_start_session(request):
         project.path = data["path"]
         project.save()
     auto_closed = []
-    for s in Session.objects.filter(ended_at__isnull=True):
+    for s in Session.objects.filter(project=project, ended_at__isnull=True):
         s.ended_at = datetime.now()
         s.auto_closed = True
         s.save()
@@ -512,11 +512,27 @@ def api_start_session(request):
 def api_run_server(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
-    session = Session.objects.filter(ended_at__isnull=True).first()
-    if not session:
-        return JsonResponse(
-            {"error": "Nenhuma sessão ativa. Rode: start-session"}, status=400
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        data = {}
+    slug = (data.get("slug") or data.get("nickname") or "").strip()
+    if slug:
+        session = (
+            Session.objects.filter(ended_at__isnull=True)
+            .filter(Q(project__slug=slug) | Q(project__nickname=slug))
+            .first()
         )
+    else:
+        session = Session.objects.filter(ended_at__isnull=True).first()
+
+    if not session:
+        msg = (
+            f"Nenhuma sessão ativa para o projeto '{slug}'."
+            if slug
+            else "Nenhuma sessão ativa. Rode: start-session"
+        )
+        return JsonResponse({"error": msg}, status=400)
     Event.objects.create(session=session, event_type="server_start")
     return JsonResponse(
         {"ok": True, "session_id": session.id, "project": session.project.name}
@@ -527,9 +543,27 @@ def api_run_server(request):
 def api_stop_server(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
-    session = Session.objects.filter(ended_at__isnull=True).first()
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        data = {}
+    slug = (data.get("slug") or data.get("nickname") or "").strip()
+    if slug:
+        session = (
+            Session.objects.filter(ended_at__isnull=True)
+            .filter(Q(project__slug=slug) | Q(project__nickname=slug))
+            .first()
+        )
+    else:
+        session = Session.objects.filter(ended_at__isnull=True).first()
+
     if not session:
-        return JsonResponse({"error": "Nenhuma sessão ativa."}, status=400)
+        msg = (
+            f"Nenhuma sessão ativa para o projeto '{slug}'."
+            if slug
+            else "Nenhuma sessão ativa."
+        )
+        return JsonResponse({"error": msg}, status=400)
     Event.objects.create(session=session, event_type="server_stop")
     return JsonResponse({"ok": True, "session_id": session.id})
 
@@ -538,11 +572,29 @@ def api_stop_server(request):
 def api_end_session(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
-    session = Session.objects.filter(ended_at__isnull=True).first()
+    try:
+        data = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        data = {}
+    slug = (data.get("slug") or data.get("nickname") or "").strip()
+    if slug:
+        session = (
+            Session.objects.filter(ended_at__isnull=True)
+            .filter(Q(project__slug=slug) | Q(project__nickname=slug))
+            .first()
+        )
+    else:
+        session = Session.objects.filter(ended_at__isnull=True).first()
+
     if not session:
-        return JsonResponse({"error": "Nenhuma sessão ativa."}, status=400)
+        msg = (
+            f"Nenhuma sessão ativa para o projeto '{slug}'."
+            if slug
+            else "Nenhuma sessão ativa."
+        )
+        return JsonResponse({"error": msg}, status=400)
     session.ended_at = datetime.now()
-    notes = json.loads(request.body).get("notes", "")
+    notes = data.get("notes", "")
     if notes:
         session.notes = notes
     session.save()
@@ -601,17 +653,41 @@ def api_day(request):
 
 
 def api_status(request):
-    session = Session.objects.filter(ended_at__isnull=True).first()
-    if not session:
-        return JsonResponse({"active": False})
-    last_event = session.events.last()
+    active_sessions = Session.objects.filter(ended_at__isnull=True).order_by(
+        "-started_at"
+    )
+    if not active_sessions.exists():
+        return JsonResponse({"active": False, "sessions": []})
+
+    sessions_data = []
+    for session in active_sessions:
+        last_event = session.events.last()
+        sessions_data.append(
+            {
+                "session_id": session.id,
+                "project": session.project.name,
+                "project_slug": session.project.slug,
+                "started_at": session.started_at.isoformat(),
+                "elapsed_seconds": session.total_seconds,
+                "in_test_mode": last_event and last_event.event_type == "server_start"
+                if last_event
+                else False,
+            }
+        )
+
+    first_session = active_sessions.first()
+    first_last_event = first_session.events.last()
     return JsonResponse(
         {
             "active": True,
-            "session_id": session.id,
-            "project": session.project.name,
-            "started_at": session.started_at.isoformat(),
-            "elapsed_seconds": session.total_seconds,
-            "in_test_mode": last_event and last_event.event_type == "server_start",
+            "session_id": first_session.id,
+            "project": first_session.project.name,
+            "started_at": first_session.started_at.isoformat(),
+            "elapsed_seconds": first_session.total_seconds,
+            "in_test_mode": first_last_event
+            and first_last_event.event_type == "server_start"
+            if first_last_event
+            else False,
+            "sessions": sessions_data,
         }
     )
