@@ -4,7 +4,7 @@ Rastreador de tempo de desenvolvimento pessoal. Registra quanto tempo você pass
 
 ## Como funciona
 
-Os comandos de terminal gravam diretamente no banco de dados SQLite — **sem precisar que o servidor esteja rodando**. O servidor (`run-server`) é usado apenas para visualizar o dashboard no navegador.
+Os comandos de terminal gravam diretamente no banco de dados SQLite — **sem precisar que o servidor esteja rodando**. O servidor (`run-server`) é usado para visualizar o dashboard no navegador e, enquanto ativo, marca a sessão em "modo teste" (`stop-server` volta ao modo código).
 
 Ao iniciar uma sessão, o terminal muda automaticamente (`cd`) para o diretório do projeto — e é a partir dali que o Claude Code é aberto, se solicitado.
 

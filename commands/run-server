@@ -2,13 +2,42 @@
 DEVTRACKER_DIR="${DEVTRACKER_DIR:-$HOME/workspace/devtracker}"
 VENV_DIR="$DEVTRACKER_DIR/.venv"
 PORT=7000
+URL="http://127.0.0.1:$PORT"
 
 [ ! -f "$VENV_DIR/bin/python" ] && echo "❌  Execute ./install.sh primeiro." && exit 1
 
-echo "⬡  DevTracker — http://localhost:$PORT  (Ctrl+C para encerrar)"
+register_test_mode() {
+  RESPONSE=$(curl -s -X POST "$URL/api/run-server/" -H "Content-Type: application/json" -d "{}" 2>&1)
+  if echo "$RESPONSE" | grep -q '"ok": true'; then
+    echo "🟢  Modo teste ativado."
+  else
+    ERR=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin).get('error','erro desconhecido'))" 2>/dev/null || echo "$RESPONSE")
+    echo "⚠️   Não foi possível registrar modo teste: $ERR"
+  fi
+}
+
+# Servidor já ativo (ex.: iniciado via `devtracker web`) — só registra o modo teste.
+if curl -s --max-time 1 "$URL" > /dev/null 2>&1; then
+  echo "⬡  Servidor já está ativo em $URL"
+  register_test_mode
+  exit 0
+fi
+
+echo "⬡  DevTracker — $URL  (Ctrl+C para encerrar)"
 echo ""
 
-(sleep 1 && xdg-open "http://localhost:$PORT" 2>/dev/null) &
-
 cd "$DEVTRACKER_DIR"
-"$VENV_DIR/bin/python" manage.py runserver "127.0.0.1:$PORT"
+"$VENV_DIR/bin/python" manage.py runserver "127.0.0.1:$PORT" &
+SERVER_PID=$!
+trap 'kill "$SERVER_PID" 2>/dev/null' INT TERM
+
+for i in $(seq 1 15); do
+  sleep 1
+  curl -s --max-time 1 "$URL" > /dev/null 2>&1 && break
+  [ "$i" -eq 15 ] && echo "⚠️   Servidor demorou para responder — abrindo mesmo assim."
+done
+
+xdg-open "$URL" 2>/dev/null &
+register_test_mode
+
+wait "$SERVER_PID"
