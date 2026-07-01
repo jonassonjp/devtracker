@@ -86,7 +86,7 @@ devtracker new --name "Meu Projeto Teste" --nickname teste --dir /tmp
 
 Se retornar `✅ Projeto criado`, a instalação está funcionando.
 
-> Os comandos de terminal gravam diretamente no banco de dados — **não é necessário ter o servidor rodando** para usar `devtracker new`, `devtracker start`, `devtracker end` ou `devtracker reset`. O servidor (`devtracker server`) é usado apenas para visualizar o dashboard.
+> Os comandos de terminal gravam diretamente no banco de dados — **não é necessário ter o servidor rodando** para usar `devtracker new`, `devtracker start`, `devtracker end` ou `devtracker reset`. O servidor (`devtracker server`) é usado para visualizar o dashboard e, enquanto ativo, marca a sessão em "modo teste" (`devtracker stop` volta ao modo código).
 
 ## Abrindo o dashboard
 
