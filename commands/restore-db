@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import sqlite3
+import sys
+
+# Encontrar o diretório base do devtracker
+DEVTRACKER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(DEVTRACKER_DIR, "db.sqlite3")
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Restaura o banco de dados a partir de um dump"
+    )
+    parser.add_argument("filename", nargs="?", help="Caminho do arquivo de dump")
+    args = parser.parse_args()
+
+    dump_dir = os.path.join(DEVTRACKER_DIR, "DB_Dump")
+    filename = args.filename
+
+    if not filename:
+        # Se não fornecido, tentar listar os arquivos da pasta DB_Dump
+        if os.path.isdir(dump_dir):
+            files = sorted([f for f in os.listdir(dump_dir) if f.endswith(".dump")])
+            if files:
+                print("\nDumps disponíveis em DB_Dump:")
+                for i, f in enumerate(files, 1):
+                    print(f"  {i}. {f}")
+                print()
+                try:
+                    choice = input(
+                        "Escolha o número do dump ou digite o caminho do arquivo: "
+                    ).strip()
+                    if choice.isdigit():
+                        idx = int(choice) - 1
+                        if 0 <= idx < len(files):
+                            filename = os.path.join(dump_dir, files[idx])
+                        else:
+                            print("❌  Número inválido.")
+                            sys.exit(1)
+                    else:
+                        filename = choice
+                except EOFError:
+                    sys.exit(0)
+            else:
+                try:
+                    filename = input(
+                        "Digite o caminho do arquivo de dump para restaurar: "
+                    ).strip()
+                except EOFError:
+                    sys.exit(0)
+        else:
+            try:
+                filename = input(
+                    "Digite o caminho do arquivo de dump para restaurar: "
+                ).strip()
+            except EOFError:
+                sys.exit(0)
+
+    if not filename:
+        print("❌  Erro: Nome do arquivo de dump é obrigatório.")
+        sys.exit(1)
+
+    # Se o arquivo não existir diretamente, procurar na pasta DB_Dump
+    if (
+        not os.path.exists(filename)
+        and not os.path.isabs(filename)
+        and "/" not in filename
+        and "\\" not in filename
+    ):
+        candidate = os.path.join(dump_dir, filename)
+        if os.path.exists(candidate):
+            filename = candidate
+
+    dump_path = os.path.abspath(filename)
+    if not os.path.exists(dump_path):
+        print(f"❌  Erro: Arquivo de dump não encontrado em {dump_path}")
+        sys.exit(1)
+
+    print()
+    print("⚠️   ATENÇÃO: A restauração substituirá todos os dados atuais!")
+    try:
+        confirm = (
+            input("Tem certeza que deseja prosseguir com a restauração? [s/N] ")
+            .strip()
+            .lower()
+        )
+        if confirm not in ("s", "sim", "y", "yes"):
+            print("ℹ️   Restauração cancelada.")
+            sys.exit(0)
+    except EOFError:
+        sys.exit(0)
+
+    relative_dump_path = os.path.relpath(dump_path, DEVTRACKER_DIR)
+    print(
+        f"⬡  DevTracker — restaurando banco de dados a partir de {relative_dump_path}..."
+    )
+
+    try:
+        # Restaurar usando API sqlite3.backup para segurança máxima
+        src = sqlite3.connect(dump_path)
+        dst = sqlite3.connect(DB_PATH)
+        with dst:
+            src.backup(dst)
+        dst.close()
+        src.close()
+        print("✅  Banco de dados restaurado com sucesso!")
+    except Exception as e:
+        print(f"❌  Erro ao restaurar banco de dados: {e}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
